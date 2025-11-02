@@ -1,0 +1,44 @@
+{
+  "name": "thi-coding-assistant",
+  "displayName": "thi-coding-assistant",
+  "publisher": "PROJECT.3",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.93.0" },
+  "categories": ["Other"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "miniChat", "title": "Chat", "icon": "media/chat.svg" }
+      ]
+    },
+    "views": {
+      "miniChat": [
+        { "type": "webview", "id": "miniChatView", "name": "Mini Chat" }
+      ]
+    },
+    "commands": [
+      { "command": "miniChat.open", "title": "Mini Chat: Open" },
+      { "command": "miniChat.toggle", "title": "Mini Chat: Toggle" }
+    ],
+    "configuration": {
+      "title": "Mini Chat",
+      "properties": {
+        "miniChat.backendUrl": {
+          "type": "string",
+          "default": "http://localhost:3000/chat",
+          "description": "HTTP endpoint to POST chat messages."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.1",
+    "@types/vscode": "^1.93.0",
+    "typescript": "^5.4.0"
+  }
+}
