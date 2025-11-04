@@ -14,8 +14,8 @@ def poorly_written_function(data):
     # No return type hint 
     return result 
 
-def another_function(x,y):  # Missing spaces in parameters
-    if x>y:  # Missing spaces around operator
+def another_function(a,y):  # Missing spaces in parameters
+    if a>y:  # Missing spaces around operator
         return True
     else:
         return False
