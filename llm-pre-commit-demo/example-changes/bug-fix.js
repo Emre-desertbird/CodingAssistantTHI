@@ -1,8 +1,8 @@
 // Example JavaScript file with issues
 function calculateTotal(items) {
     let total = 0
-    for (let i = 0; i < items.length; i++) {
-        total += items[i].price * items[i].quantity
+    for (let j = 0; j < items.length; j++) {
+        total += items[j].price * items[j].quantity
     }
     
     // Missing error handling
