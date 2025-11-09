@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { ref, inject } from 'vue';
 import TabChat from './ChatPanel.vue';
-const catTab = new URL('../assets/cat-tab.svg', import.meta.url).toString();
-const sugTab = new URL('../assets/suggestions-tab.svg', import.meta.url).toString();
+// Swap active vs default artwork per request (active uses lighter variant)
+const catTab = new URL('../assets/cat-tab-active.svg', import.meta.url).toString();
+const catTabPressed = new URL('../assets/cat-tab-pressed.svg', import.meta.url).toString();
+const catTabActive = new URL('../assets/cat-tab.svg', import.meta.url).toString();
+const sugTab = new URL('../assets/suggestions-tab-active.svg', import.meta.url).toString();
+const sugTabPressed = new URL('../assets/suggestions-tab-pressed.svg', import.meta.url).toString();
+const sugTabActive = new URL('../assets/suggestions-tab.svg', import.meta.url).toString();
 
 interface Suggestion {
   id: string;
@@ -43,6 +48,7 @@ const handleAction = (action: 'view' | 'accept' | 'reject', selected?: Suggestio
   vscode?.postMessage(payload);
 };
 const activeTab = ref<'suggestions'|'chat'>('chat');
+const pressed = ref<'suggestions'|'chat'|null>(null);
 
 </script>
 
@@ -55,24 +61,36 @@ const activeTab = ref<'suggestions'|'chat'>('chat');
       </div>
   <div class="tabs tabs-image" role="tablist">
         <div
-          :class="['tab', 'tab-chat', {active: activeTab==='chat'}]"
+          :class="['tab', 'tab-chat', {active: activeTab==='chat', pressed: pressed==='chat'}]"
           role="tab"
           tabindex="0"
           :aria-selected="activeTab==='chat'"
+          @mousedown="pressed='chat'"
+          @mouseup="pressed=null"
+          @mouseleave="pressed=null"
           @click="activeTab='chat'"
-          @keydown.enter.space="activeTab='chat'"
+          @keydown.space.prevent="pressed='chat'"
+          @keydown.enter.prevent="pressed='chat'"
+          @keyup.space.prevent="pressed=null; activeTab='chat'"
+          @keyup.enter.prevent="pressed=null; activeTab='chat'"
         >
-          <img :src="catTab" alt="Chat" class="tab-img" />
+          <img :src="pressed==='chat' ? catTabPressed : (activeTab==='chat' ? catTabActive : catTab)" alt="Chat" class="tab-img" />
         </div>
         <div
-          :class="['tab', 'tab-suggestions', {active: activeTab==='suggestions'}]"
+          :class="['tab', 'tab-suggestions', {active: activeTab==='suggestions', pressed: pressed==='suggestions'}]"
           role="tab"
           tabindex="0"
           :aria-selected="activeTab==='suggestions'"
+          @mousedown="pressed='suggestions'"
+          @mouseup="pressed=null"
+          @mouseleave="pressed=null"
           @click="activeTab='suggestions'"
-          @keydown.enter.space="activeTab='suggestions'"
+          @keydown.space.prevent="pressed='suggestions'"
+          @keydown.enter.prevent="pressed='suggestions'"
+          @keyup.space.prevent="pressed=null; activeTab='suggestions'"
+          @keyup.enter.prevent="pressed=null; activeTab='suggestions'"
         >
-          <img :src="sugTab" alt="Suggestions" class="tab-img" />
+          <img :src="pressed==='suggestions' ? sugTabPressed : (activeTab==='suggestions' ? sugTabActive : sugTab)" alt="Suggestions" class="tab-img" />
         </div>
       </div>
     </div>
@@ -144,8 +162,9 @@ const activeTab = ref<'suggestions'|'chat'>('chat');
 /* Image-based tabs */
 .tab { flex:1 1 0; }
 .tab-img { display:block; height:36px; width:100%; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.25); object-fit:cover }
-.tab:hover .tab-img { filter:brightness(1.06) contrast(1.03); transform:translateY(-0.5px); transition:all .15s ease; }
-.tab:active .tab-img { transform:scale(0.985) translateY(0); filter:brightness(1.0) contrast(1.0); box-shadow:0 0 0 rgba(0,0,0,0) }
+.tab-img { transition: transform .12s ease, filter .12s ease, box-shadow .12s ease; }
+.tab:hover .tab-img { filter:brightness(1.06) contrast(1.03); transform:translateY(-0.5px); }
+.tab:active .tab-img, .tab.pressed .tab-img { transform:translateY(1px) scale(0.98); filter:brightness(0.88) contrast(0.98) saturate(0.95); box-shadow:0 2px 6px rgba(0,0,0,0.18) inset, 0 0 0 rgba(0,0,0,0) }
 .tab.active .tab-img { outline:2px solid rgba(120,255,180,0.85); outline-offset:2px; box-shadow:0 0 0 2px rgba(0,0,0,0.25) inset }
 
 /* Color variants */
