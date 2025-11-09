@@ -6,11 +6,7 @@
   "engines": { "vscode": "^1.90.0" },
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onView:codingAssistant.view",
-    "onCommand:codingassistant.run",
-    "onCommand:codingassistant.test",
-    "onCommand:codingassistant.chat",
-    "onCommand:codingassistant.applyAll"
+
   ],
   "contributes": {
     "commands": [
@@ -26,7 +22,7 @@
     },
     "views": {
       "thi-coding-assistant": [
-        { "id": "codingAssistant.view", "name": "AI Assistant", "type": "webview" }
+        { "id": "codingAssistant.view", "name": "AI Assistant", "type": "webview", "icon": "media/assistant.svg" } 
       ]
     },
     "menus": {
