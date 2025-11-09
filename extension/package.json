@@ -27,8 +27,7 @@
     },
     "views": {
       "thi-coding-assistant": [
-        { "id": "codingAssistant.view", "name": "AI Assistant", "type": "webview", "icon": "resources/assistant-dark.svg" },
-        { "id": "codingAssistant.chat", "name": "Chat", "type": "webview", "icon": "resources/assistant-dark.svg" }
+        { "id": "codingAssistant.view", "name": "Coding Assistant", "type": "webview", "icon": "resources/assistant-dark.svg" }
       ]
     },
     "menus": {

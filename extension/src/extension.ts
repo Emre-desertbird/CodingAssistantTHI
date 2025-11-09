@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { AssistantViewProvider, ChatViewProvider, setAssistantWebview } from './view';
+import { AssistantViewProvider, setAssistantWebview } from './view';
 
 export function activate(context: vscode.ExtensionContext) {
   // Register the side view provider
@@ -11,12 +11,7 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   // Register a second sidebar view for chat-only UI (separate, draggable/minimizable)
-  context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(
-      'codingAssistant.chat',
-      new ChatViewProvider(context)
-    )
-  );
+  // (Removed chat-only second view; chat now lives as a tab inside the single assistant view.)
 
   // Toolbar commands
   context.subscriptions.push(
@@ -39,7 +34,7 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   // Reveal the container so you see the view immediately
-  vscode.commands.executeCommand('workbench.view.extension.codingAssistant');
+  vscode.commands.executeCommand('workbench.view.extension.thi-coding-assistant');
 
   // Keep the ref to webview in this module so commands can talk to it
   context.subscriptions.push({ dispose: () => setAssistantWebview(undefined) });

@@ -1,6 +1,5 @@
 <template>
-  <!-- Suggestions -->
-  <div class="assistant col" style="padding:8px">
+  <div class="assistant col" style="height:100%; min-height:0; padding:8px">
     <AssistantPanel />
   </div>
 </template>
