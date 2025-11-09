@@ -41,6 +41,8 @@ const view_1 = require("./view");
 function activate(context) {
     // Register the side view provider
     context.subscriptions.push(vscode.window.registerWebviewViewProvider('codingAssistant.view', new view_1.AssistantViewProvider(context)));
+    // Register a second sidebar view for chat-only UI (separate, draggable/minimizable)
+    context.subscriptions.push(vscode.window.registerWebviewViewProvider('codingAssistant.chat', new view_1.ChatViewProvider(context)));
     // Toolbar commands
     context.subscriptions.push(vscode.commands.registerCommand('codingassistant.run', () => {
         vscode.window.showInformationMessage('Run requested…');

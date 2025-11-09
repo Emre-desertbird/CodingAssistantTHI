@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { AssistantViewProvider, setAssistantWebview } from './view';
+import { AssistantViewProvider, ChatViewProvider, setAssistantWebview } from './view';
 
 export function activate(context: vscode.ExtensionContext) {
   // Register the side view provider
@@ -7,6 +7,14 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.registerWebviewViewProvider(
       'codingAssistant.view',
       new AssistantViewProvider(context)
+    )
+  );
+
+  // Register a second sidebar view for chat-only UI (separate, draggable/minimizable)
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(
+      'codingAssistant.chat',
+      new ChatViewProvider(context)
     )
   );
 

@@ -17,12 +17,18 @@
     ],
     "viewsContainers": {
       "activitybar": [ 
-        { "id": "thi-coding-assistant", "title": "Coding Assistant", "icon": "media/assistant.svg", "initialSize": 500 }
+        { 
+          "id": "thi-coding-assistant", 
+          "title": "Coding Assistant", 
+          "icon": "resources/assistant-dark.svg",
+          "initialSize": 500 
+        }
       ]
     },
     "views": {
       "thi-coding-assistant": [
-        { "id": "codingAssistant.view", "name": "AI Assistant", "type": "webview", "icon": "media/assistant.svg" } 
+        { "id": "codingAssistant.view", "name": "AI Assistant", "type": "webview", "icon": "resources/assistant-dark.svg" },
+        { "id": "codingAssistant.chat", "name": "Chat", "type": "webview", "icon": "resources/assistant-dark.svg" }
       ]
     },
     "menus": {

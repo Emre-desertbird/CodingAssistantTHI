@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AssistantViewProvider = void 0;
+exports.ChatViewProvider = exports.AssistantViewProvider = void 0;
 exports.setAssistantWebview = setAssistantWebview;
 const vscode = __importStar(require("vscode"));
 const extension_1 = require("./extension");
@@ -82,4 +82,47 @@ exports.AssistantViewProvider = AssistantViewProvider;
 function setAssistantWebview(wv) {
     (0, extension_1.setAssistantWebviewRef)(wv);
 }
+// Chat-only view provider (separate sidebar view)
+class ChatViewProvider {
+    constructor(ctx) {
+        this.ctx = ctx;
+    }
+    resolveWebviewView(view) {
+        const { webview } = view;
+        webview.options = {
+            enableScripts: true,
+            localResourceRoots: [vscode.Uri.joinPath(this.ctx.extensionUri, 'media')]
+        };
+        // Use the panel bundle (built to media/assets/panel.js) to mount the chat-only app
+        const script = webview.asWebviewUri(vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'panel.js'));
+        const style = webview.asWebviewUri(vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'styles.css'));
+        const csp = [
+            `default-src 'none'`,
+            `img-src ${webview.cspSource} https: data:`,
+            `style-src ${webview.cspSource}`,
+            `script-src 'nonce-xyz'`,
+            `font-src ${webview.cspSource}`
+        ].join('; ');
+        webview.html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8" />
+        <meta http-equiv="Content-Security-Policy" content="${csp}" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="stylesheet" href="${style}">
+      </head>
+      <body>
+        <div id="app"></div>
+        <script nonce="xyz">window.__vscode__ = acquireVsCodeApi();</script>
+        <script nonce="xyz" type="module" src="${script}"></script>
+      </body>
+      </html>
+    `;
+        // (Optional) expose this webview — reuse same setter so commands can post to last webview
+        (0, extension_1.setAssistantWebviewRef)(webview);
+        view.onDidDispose(() => (0, extension_1.setAssistantWebviewRef)(undefined));
+    }
+}
+exports.ChatViewProvider = ChatViewProvider;
 //# sourceMappingURL=view.js.map

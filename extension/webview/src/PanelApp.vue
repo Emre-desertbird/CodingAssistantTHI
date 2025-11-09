@@ -1,12 +1,10 @@
-<script setup lang="ts">
+<script lang="ts">
+import ChatPanel from './components/ChatPanel.vue';
+export default { components: { ChatPanel } };
 </script>
 
 <template>
-  <div class="layout">
-    <div class="content">
-      <div class="card" style="height:100%">
-        <em>Editor area</em>
-      </div>
-    </div>
+  <div style="height:100%">
+    <ChatPanel />
   </div>
 </template>
