@@ -19,7 +19,7 @@
       "activitybar": [ 
         { 
           "id": "thi-coding-assistant", 
-          "title": "Coding Assistant", 
+          "title": "CAT", 
           "icon": "resources/assistant-dark.svg",
           "initialSize": 500 
         }
@@ -27,7 +27,7 @@
     },
     "views": {
       "thi-coding-assistant": [
-        { "id": "codingAssistant.view", "name": "Coding Assistant", "type": "webview", "icon": "resources/assistant-dark.svg" }
+        { "id": "codingAssistant.view", "name": "Coding Assistant THI", "type": "webview", "icon": "resources/assistant-dark.svg" }
       ]
     },
     "menus": {
