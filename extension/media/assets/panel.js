@@ -1,1 +1,0 @@
-import{_ as o,c as t,o as a,a as e,b as c}from"./styles-BTBhV6mD.js";const n={},r={class:"layout"};function d(i,s){return a(),t("div",r,[...s[0]||(s[0]=[e("div",{class:"content"},[e("div",{class:"card",style:{height:"100%"}},[e("em",null,"Editor area")])],-1)])])}const _=o(n,[["render",d]]);c(_).provide("vscode",window.__vscode__).mount("#app");

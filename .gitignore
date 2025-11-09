@@ -1,16 +1,18 @@
 # Node dependencies
 node_modules/
+extension/node_modules/
+extension/webview/node_modules/
 
 # Build outputs
 dist/
 build/
 # Extension build output
 extension/dist/
-# Webview build output
-webview/dist/
-webview/.vite/
+# Webview build output (adjusted for extension subfolder)
+extension/webview/dist/
+extension/webview/.vite/
 
-# Webview local node modules
+# (legacy path kept for safety if structure changes)
 webview/node_modules/
 
 # Vite / cache
@@ -57,7 +59,7 @@ __pycache__/
 *.bak
 *.tmp
 
-# Keep committed media/assets if intended by project
-# If your build generates files in media/assets that must be checked in,
-# do NOT add media/assets/ here. Otherwise, uncomment the next line:
-# media/assets/
+# Generated webview assets in the extension (kept out of git; build before publish)
+extension/media/assets/
+extension/media/panel.html
+extension/media/rightview.html
