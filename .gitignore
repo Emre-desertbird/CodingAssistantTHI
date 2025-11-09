@@ -1,0 +1,63 @@
+# Node dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+# Extension build output
+extension/dist/
+# Webview build output
+webview/dist/
+webview/.vite/
+
+# Webview local node modules
+webview/node_modules/
+
+# Vite / cache
+.vite/
+
+# VS Code workspace settings and local history
+.vscode/
+.history/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# Environment files
+.env
+.env.*.local
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Editor/IDE
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Misc
+.vscode-test/
+*.bak
+*.tmp
+
+# Keep committed media/assets if intended by project
+# If your build generates files in media/assets that must be checked in,
+# do NOT add media/assets/ here. Otherwise, uncomment the next line:
+# media/assets/

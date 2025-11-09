@@ -4,17 +4,7 @@
   "version": "0.0.1",
   "publisher": "PROJECT.3",
   "engines": { "vscode": "^1.90.0" },
-
-  "activationEvents": [
-    "onView:codingAssistant.view",
-    "onCommand:codingassistant.run",
-    "onCommand:codingassistant.test",
-    "onCommand:codingassistant.chat",
-    "onCommand:codingassistant.applyAll"
-  ],
-
   "main": "./dist/extension.js",
-  "engines": { "vscode": "^1.90.0" },
   "activationEvents": [
     "onView:codingAssistant.view",
     "onCommand:codingassistant.run",
@@ -31,20 +21,20 @@
     ],
     "viewsContainers": {
       "activitybar": [ 
-        { "id": "codingAssistant", "title": "Coding Assistant", "icon": "media/assistant.svg" }
+        { "id": "thi-coding-assistant", "title": "Coding Assistant", "icon": "media/assistant.svg", "initialSize": 500 }
       ]
     },
     "views": {
-      "codingAssistant": [
-        { "id": "codingAssistant.view", "name": "AI Assistant" }
+      "thi-coding-assistant": [
+        { "id": "codingAssistant.view", "name": "AI Assistant", "type": "webview" }
       ]
     },
     "menus": {
       "view/title": [
-        { "command": "codingassistant.run",      "when": "view == codingAssistant.view", "group": "navigation@1" },
-        { "command": "codingassistant.test",     "when": "view == codingAssistant.view", "group": "navigation@2" },
-        { "command": "codingassistant.chat",     "when": "view == codingAssistant.view", "group": "navigation@3" },
-        { "command": "codingassistant.applyAll", "when": "view == codingAssistant.view", "group": "navigation@4" }
+        { "command": "codingassistant.run",      "when": "view == thi-coding-assistant", "group": "navigation@1" },
+        { "command": "codingassistant.test",     "when": "view == thi-coding-assistant", "group": "navigation@2" },
+        { "command": "codingassistant.chat",     "when": "view == thi-coding-assistant", "group": "navigation@3" },
+        { "command": "codingassistant.applyAll", "when": "view == thi-coding-assistant", "group": "navigation@4" }
       ],
       "editor/title": [
         { "command": "codingassistant.run",      "group": "navigation@10" },

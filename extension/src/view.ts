@@ -13,10 +13,10 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     };
 
     const script = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'right.js')
+      vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'rightview.js')
     );
     const style = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'right.css')
+      vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'styles.css')
     );
 
     const csp = [

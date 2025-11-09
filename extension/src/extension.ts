@@ -2,12 +2,11 @@ import * as vscode from 'vscode';
 import { AssistantViewProvider, setAssistantWebview } from './view';
 
 export function activate(context: vscode.ExtensionContext) {
-  // Register the side view provider for EXACT id "codingAssistant.view"
+  // Register the side view provider
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       'codingAssistant.view',
-      new AssistantViewProvider(context),
-      { webviewOptions: { retainContextWhenHidden: true } }
+      new AssistantViewProvider(context)
     )
   );
 

@@ -50,8 +50,19 @@ function wireWebviewMessaging(webview, ctx) {
                 await applyAllSampleEdit();
                 webview.postMessage({ type: 'status', message: 'Applied all.' });
                 break;
-            case 'chat':
-                webview.postMessage({ type: 'chat-reply', text: `Echo: ${msg.text}` });
+            case 'suggestion-action':
+                switch (msg.action) {
+                    case 'view':
+                        vscode.window.showInformationMessage(`Viewing diff:\n${msg.suggestion.diff || 'No diff available'}`);
+                        break;
+                    case 'accept':
+                        // Here we'll later implement applying the suggestion via the backend
+                        vscode.window.showInformationMessage(`Accepting suggestion ${msg.suggestion.id}`);
+                        break;
+                    case 'reject':
+                        vscode.window.showInformationMessage(`Rejecting suggestion ${msg.suggestion.id}`);
+                        break;
+                }
                 break;
         }
     }, undefined, ctx.subscriptions);

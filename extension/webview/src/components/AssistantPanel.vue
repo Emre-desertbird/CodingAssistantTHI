@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { onMounted, ref, inject } from 'vue';
+import { ref, inject } from 'vue';
+
+interface Suggestion {
+  id: string;
+  title: string;
+  summary: string;
+  diff?: string;
+}
+
 const vscode = inject<any>('vscode');
 const status = ref('Ready');
-const history = ref<string[]>([]);
 
-onMounted(() => {
-  window.addEventListener('message', (e) => {
-    const msg = e.data;
-    if (msg?.type === 'status') status.value = msg.message;
-    if (msg?.type === 'chat-reply') history.value.push(msg.text);
-  });
+// Test suggestion for development
+const suggestion = ref<Suggestion>({
+  id: '#S-102',
+  title: 'Rename variable',
+  summary: "Renamed 'res' → 'result' for better clarity",
+  diff: `
+-    const res = await fetch(url);
++    const result = await fetch(url);`
 });
+
+const handleAction = (action: 'view' | 'accept' | 'reject') => {
+  vscode?.postMessage({ type: 'suggestion-action', action, suggestion: suggestion.value });
+};
 </script>
 
 <template>
-  <div class="assistant col" style="padding:8px">
+  <div class="assistant col">
     <div class="card">
       <div class="row" style="justify-content:space-between">
         <strong>AI Assistant</strong>
@@ -23,16 +36,30 @@ onMounted(() => {
     </div>
 
     <div class="card">
-      <strong>Suggestions</strong>
-      <ul style="margin-top:6px">
-        <li>#S-102 Rename variable — <a href="#">View Diff</a> · <a href="#">Accept</a> · <a href="#">Reject</a></li>
-        <li>#S-103 Add null-check — <a href="#">View Diff</a> · <a href="#">Accept</a> · <a href="#">Reject</a></li>
-      </ul>
-    </div>
-
-    <div class="card">
-      <strong>Chat History</strong>
-      <div v-for="(m,i) in history" :key="i" style="margin-top:6px">{{ m }}</div>
+      <div class="suggestion-header">
+        <div class="header-title">Suggestions</div>
+        <div class="suggestion-count">1</div>
+      </div>
+      <div class="suggestion-item">
+        <div class="suggestion-title">
+          <span class="suggestion-id">{{ suggestion.id }}</span>
+          {{ suggestion.title }}
+        </div>
+        <div class="suggestion-summary">
+          {{ suggestion.summary }}
+        </div>
+        <div class="suggestion-actions">
+          <button class="action-btn action-view" @click="handleAction('view')">
+            <span style="font-family: codicon">○</span> View Diff
+          </button>
+          <button class="action-btn action-accept" @click="handleAction('accept')">
+            <span style="font-family: codicon">✓</span> Accept
+          </button>
+          <button class="action-btn action-reject" @click="handleAction('reject')">
+            <span style="font-family: codicon">×</span> Reject
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

@@ -47,8 +47,8 @@ class AssistantViewProvider {
             enableScripts: true,
             localResourceRoots: [vscode.Uri.joinPath(this.ctx.extensionUri, 'media')]
         };
-        const script = webview.asWebviewUri(vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'right.js'));
-        const style = webview.asWebviewUri(vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'right.css'));
+        const script = webview.asWebviewUri(vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'rightview.js'));
+        const style = webview.asWebviewUri(vscode.Uri.joinPath(this.ctx.extensionUri, 'media', 'assets', 'styles.css'));
         const csp = [
             `default-src 'none'`,
             `img-src ${webview.cspSource} https: data:`,

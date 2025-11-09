@@ -39,8 +39,8 @@ exports.setAssistantWebviewRef = setAssistantWebviewRef;
 const vscode = __importStar(require("vscode"));
 const view_1 = require("./view");
 function activate(context) {
-    // Register the side view provider for EXACT id "codingAssistant.view"
-    context.subscriptions.push(vscode.window.registerWebviewViewProvider('codingAssistant.view', new view_1.AssistantViewProvider(context), { webviewOptions: { retainContextWhenHidden: true } }));
+    // Register the side view provider
+    context.subscriptions.push(vscode.window.registerWebviewViewProvider('codingAssistant.view', new view_1.AssistantViewProvider(context)));
     // Toolbar commands
     context.subscriptions.push(vscode.commands.registerCommand('codingassistant.run', () => {
         vscode.window.showInformationMessage('Run requested…');

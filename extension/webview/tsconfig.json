@@ -6,7 +6,9 @@
     "strict": true,
     "jsx": "preserve",
     "baseUrl": ".",
-    "paths": {}
+    "paths": {},
+    "skipLibCheck": true
   },
-  "include": ["src/**/*", "index.html"]
+  "include": ["src/**/*", "index.html"],
+  "exclude": ["**/node_modules", "**/dist"]
 }
