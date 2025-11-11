@@ -39,10 +39,11 @@ watch(messages, () => {
 const sendChat = () => {
   const text = messageText.value && messageText.value.trim();
   if (!text) return;
-  const msg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text:userText, ts: Date.now() };
+  // Capture user text before constructing the message object
+  const userText = text;
+  const msg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: userText, ts: Date.now() };
   messages.value.push(msg);
   vscode?.postMessage({ type: 'chat-send', message: msg });
-  const userText = text;
   messageText.value = '';
   /*setTimeout(() => {
   const reply: ChatMessage = { id: `a-${Date.now()}`, role: 'assistant', text: `Fake reply: I received your message — "${userText}"`, ts: Date.now() };
@@ -64,9 +65,6 @@ const onMessage = (ev: MessageEvent) => {
     messages.value.push(data.message); // expects message.text
   }
 };
-window.addEventListener('message', onMessage);
-
-
 onMounted(() => window.addEventListener('message', onMessage));
 onBeforeUnmount(() => window.removeEventListener('message', onMessage));
 

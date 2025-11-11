@@ -63,9 +63,15 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         body: JSON.stringify({ message: userText }),
       });
 
-      const data = await res.json().catch(() => ({} as any));
-      const replyText =
-        data?.response ?? data?.error ?? (await res.text().catch(() => '')) ?? '(No response)';
+      // Parse JSON leniently; treat unknown shape safely
+      const data: any = await res.json().catch(() => ({}));
+      const replyText: string =
+        (typeof data?.response === 'string' && data.response) ||
+        (typeof data?.reply === 'string' && data.reply) ||
+        (typeof data?.text === 'string' && data.text) ||
+        (typeof data?.error === 'string' && data.error) ||
+        (await res.text().catch(() => '')) ||
+        '(No response)';
 
       webview.postMessage({
         type: 'chat-receive',
