@@ -1,53 +1,78 @@
+import os, re, requests
 from flask import Flask, jsonify, request
-import os
 from dotenv import load_dotenv
-import re
-import requests
 
-# Load the API key from password.env
+# ------------------------------------------------------------
+# Flask Backend for Groq API Integration
+# ------------------------------------------------------------
+# This service accepts POST requests at /groq and forwards them
+# to the Groq API for chat completions. It expects a JSON body:
+# {
+#   "message": "user text"
+# }
+# The response will be a JSON object:
+# {
+#   "response": "assistant reply"
+# }
+# ------------------------------------------------------------
+
+# Load environment variables from password.env
 load_dotenv("password.env")
 
 app = Flask(__name__)
 
-
+# Environment variables
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
-# POST endpoint for Groq
+
 @app.route("/groq", methods=["POST"])
 def groq_demo():
+    """
+    Handle POST requests to /groq.
+    Sends the user message to the Groq API and returns the model response.
+    """
     try:
-        body = request.get_json()
-        user_message = body.get("message", "")
+        # Extract user message from request body
+        body = request.get_json(force=True)
+        user_message = body.get("message", "").strip()
 
+        if not user_message:
+            return jsonify({"error": "Missing 'message' field"}), 400
+
+        # Prepare Groq API request
         headers = {
             "Authorization": f"Bearer {GROQ_API_KEY}",
             "Content-Type": "application/json"
         }
-
         data = {
             "model": "qwen/qwen3-32b",
             "messages": [{"role": "user", "content": user_message}]
         }
 
+        # Send request to Groq API
         response = requests.post(GROQ_URL, headers=headers, json=data)
 
-        # If request failed, return Groq’s error JSON
+        # Handle HTTP errors from Groq
         if response.status_code != 200:
             return jsonify({"error": response.text}), response.status_code
 
         result = response.json()
 
-        # Ensure choices exist
-        if "choices" not in result:
-            return jsonify({"error": result}), 500
+        # Extract assistant response safely
+        if "choices" not in result or not result["choices"]:
+            return jsonify({"error": "Unexpected response format"}), 500
 
         content = result["choices"][0]["message"]["content"]
+        # Remove internal <think> tags if present
         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+
         return jsonify({"response": content})
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+
 if __name__ == "__main__":
+    # Run on all network interfaces for local and LAN access
     app.run(host="0.0.0.0", port=3000, debug=True)
