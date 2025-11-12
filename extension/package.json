@@ -52,6 +52,7 @@
     }
   },
   "scripts": {
+    "prebuild": "npm install",
     "vbuild": "cd webview && npm install && npm run build",
     "compile": "tsc -p .",
     "build": "npm run vbuild && npm run compile",
@@ -61,6 +62,7 @@
     "package": "vsce package"
   },
   "devDependencies": {
+    "@types/node": "^20",
     "@types/vscode": "^1.93.0",
     "concurrently": "^9.0.0",
     "typescript": "^5.4.0",
