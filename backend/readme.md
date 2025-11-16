@@ -4,10 +4,13 @@ A simple Flask backend that connects to the Groq API to send and receive chat co
 Includes a test script for local verification.
 ---
 # File Structure
+```
 app.py              # Flask server with Groq endpoint
 test_request.py     # Simple test client to send a message
+tests/              # Unit tests for the backend
 requirements.txt    # Python dependencies
 password.env        # Contains your GROQ_API_KEY
+```
 
 ### Develop
 From the repository root, the backend lives in the `backend/` folder.
@@ -20,7 +23,7 @@ venv\Scripts\activate (on Windows)
 source venv/bin/activate (on Linux/macOS)
 ```
 
-2) Create a password.env file in the same directory:
+2) Create a password.env file in the same directory
 ```
 GROQ_API_KEY=your_groq_api_key_here
 ```
@@ -35,7 +38,12 @@ pip install -r requirements.txt
 python app.py
 ```
 
-5) Test the Endpoint
+5) Test the endpoint with the simple client
 ```
 python test_request.py
+```
+
+6) Run the unit tests (pytest):
+```
+pytest
 ```
