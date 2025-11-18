@@ -1,13 +1,18 @@
 ### THI Coding Assistant (CAT) Backend
 
-A simple Flask backend that connects to the Groq API to send and receive chat completions. 
-Includes a test script for local verification.
+A Flask backend implementing the Controller-Service pattern that connects to the Groq API for chat completions. Includes comprehensive testing and proper error handling.
+
 ---
-# File Structure
-app.py              # Flask server with Groq endpoint
-test_request.py     # Simple test client to send a message
+## File Structure
+```
+app.py              # Flask application with Controller-Service pattern
+groq_controller.py  # HTTP request handler & request validation
+groq_service.py     # Business logic & Groq API integration
+test_backend.py     # Comprehensive test suite
+test_request.py     # Simple test client to send messages
 requirements.txt    # Python dependencies
 password.env        # Contains your GROQ_API_KEY
+```
 
 ### Develop
 From the repository root, the backend lives in the `backend/` folder.
@@ -25,7 +30,7 @@ source venv/bin/activate (on Linux/macOS)
 GROQ_API_KEY=your_groq_api_key_here
 ```
 
-3) Install deps
+3) Install dependencies
 ```
 pip install -r requirements.txt
 ```
@@ -35,7 +40,14 @@ pip install -r requirements.txt
 python app.py
 ```
 
-5) Test the Endpoint
+### Testing
+
+1) Run comprehensive test suite:
+```
+python test_backend.py
+```
+
+2) Test the API endpoint manually:
 ```
 python test_request.py
 ```
