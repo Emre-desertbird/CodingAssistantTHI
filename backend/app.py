@@ -1,78 +1,100 @@
-import os, re, requests
-from flask import Flask, jsonify, request
+import os
+from flask import Flask, jsonify
 from dotenv import load_dotenv
 
 # ------------------------------------------------------------
-# Flask Backend for Groq API Integration
+# Flask Backend for Groq API Integration (Controller-Service Pattern)
 # ------------------------------------------------------------
-# This service accepts POST requests at /groq and forwards them
-# to the Groq API for chat completions. It expects a JSON body:
-# {
-#   "message": "user text"
-# }
-# The response will be a JSON object:
-# {
-#   "response": "assistant reply"
-# }
+# This service uses the Controller-Service pattern to handle requests.
+# The application factory creates a Flask app with the following endpoints:
+#
+# POST /groq - Process chat messages through Groq API
+# GET  /health - Health check endpoint for service monitoring
+#
+# The application includes fallback error handling for controller initialization
+# failures and proper environment variable configuration.
 # ------------------------------------------------------------
 
 # Load environment variables from password.env
 load_dotenv("password.env")
 
-app = Flask(__name__)
 
-# Environment variables
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-
-
-@app.route("/groq", methods=["POST"])
-def groq_demo():
+def create_app():
     """
-    Handle POST requests to /groq.
-    Sends the user message to the Groq API and returns the model response.
+    Create and configure the Flask application using application factory pattern.
+    Initializes controllers and registers routes with proper error handling.
     """
+    app = Flask(__name__)
+    
     try:
-        # Extract user message from request body
-        body = request.get_json(force=True)
-        user_message = body.get("message", "").strip()
+        # Import and initialize the Groq controller
+        from groq_controller import GroqController
+        
+        # Initialize controller with service dependency injection
+        groq_controller = GroqController()
+        print("GroqController initialized successfully")
 
-        if not user_message:
-            return jsonify({"error": "Missing 'message' field"}), 400
+        # Register application routes
+        @app.route("/groq", methods=["POST"])
+        def groq_endpoint():
+            """
+            Handle POST requests to /groq.
+            Forwards requests to GroqController for processing.
+            """
+            return groq_controller.handle_chat_request()
 
-        # Prepare Groq API request
-        headers = {
-            "Authorization": f"Bearer {GROQ_API_KEY}",
-            "Content-Type": "application/json"
-        }
-        data = {
-            "model": "qwen/qwen3-32b",
-            "messages": [{"role": "user", "content": user_message}]
-        }
+        @app.route("/health", methods=["GET"])
+        def health_check():
+            """
+            Health check endpoint for service monitoring.
+            Returns service status and version information.
+            """
+            return jsonify({
+                "status": "healthy", 
+                "service": "groq-api",
+                "version": "1.0.0"
+            })
 
-        # Send request to Groq API
-        response = requests.post(GROQ_URL, headers=headers, json=data)
-
-        # Handle HTTP errors from Groq
-        if response.status_code != 200:
-            return jsonify({"error": response.text}), response.status_code
-
-        result = response.json()
-
-        # Extract assistant response safely
-        if "choices" not in result or not result["choices"]:
-            return jsonify({"error": "Unexpected response format"}), 500
-
-        content = result["choices"][0]["message"]["content"]
-        # Remove internal <think> tags if present
-        content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
-
-        return jsonify({"response": content})
+    except ImportError as e:
+        # Handle module import errors gracefully
+        print(f"Import error: {e}")
+        
+        @app.route("/groq", methods=["POST"])
+        def groq_fallback():
+            return jsonify({
+                "error": "Controller import failed",
+                "message": "Check groq_controller.py file exists and is properly configured"
+            }), 500
+        
+        @app.route("/health", methods=["GET"])
+        def health_check_fallback():
+            return jsonify({
+                "status": "unhealthy", 
+                "error": "Controller import failed"
+            }), 500
 
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        # Handle any other initialization errors
+        print(f"Error initializing controllers: {e}")
+        
+        @app.route("/groq", methods=["POST"])
+        def groq_fallback():
+            return jsonify({
+                "error": "Controller initialization failed",
+                "details": str(e)
+            }), 500
+        
+        @app.route("/health", methods=["GET"])
+        def health_check_fallback():
+            return jsonify({
+                "status": "unhealthy", 
+                "error": "Controller initialization failed"
+            }), 500
+
+    return app
 
 
 if __name__ == "__main__":
     # Run on all network interfaces for local and LAN access
+    app = create_app()
     app.run(host="0.0.0.0", port=3000, debug=True)
