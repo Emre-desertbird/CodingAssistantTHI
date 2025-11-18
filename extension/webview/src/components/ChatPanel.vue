@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, inject, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+// Assistant cat icon used on assistant messages (right side)
+const catIcon = new URL('../assets/cat-icon.svg', import.meta.url).toString();
 
 interface ChatMessage {
   id: string;
@@ -80,22 +82,21 @@ function formatText(m: ChatMessage): string {
 
 <template>
   <div class="chat-card card" style="height:100%; padding:8px; box-sizing:border-box; display:flex; flex-direction:column;">
-    <div class="chat-header"><div class="header-title">Chat</div></div>
-  <div ref="chatWindowRef" class="chat-window" style="flex:1 1 auto; overflow:auto; padding:10px; display:flex; flex-direction:column; gap:8px; min-height:0">
-      <div v-for="m in messages" :key="m.id" class="chat-message" :class="m.role">
-        <div class="bubble">
-          <div class="meta">
-            <span class="who" :class="m.role">
-              <span class="icon" v-if="m.role==='assistant'">🤖</span>
-              <span class="icon" v-else-if="m.role==='user'">🧑</span>
-              <span class="icon" v-else>⚙️</span>
-              <strong v-if="m.role==='assistant'">Assistant</strong>
-              <em v-else-if="m.role==='system'">System</em>
-              <span v-else class="you-label">You</span>
-            </span>
-            <span class="ts">{{ new Date(m.ts||Date.now()).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) }}</span>
-          </div>
-          <div class="text" v-html="formatText(m)"></div>
+    <div ref="chatWindowRef" class="chat-window">
+      <div v-for="m in messages" :key="m.id" class="chat-row" :class="m.role">
+        <!-- User: icon left, bubble left -->
+        <div v-if="m.role==='user'" class="row-inner">
+          <div class="avatar emoji" aria-hidden="true">🧑</div>
+          <div class="bubble user"><div class="text" v-html="formatText(m)"></div></div>
+        </div>
+        <!-- Assistant: bubble right, icon right (cat) -->
+        <div v-else-if="m.role==='assistant'" class="row-inner right">
+          <div class="bubble assistant"><div class="text" v-html="formatText(m)"></div></div>
+          <img :src="catIcon" class="avatar img" alt="Assistant" />
+        </div>
+        <!-- System: centered subtle -->
+        <div v-else class="row-inner center">
+          <div class="bubble system"><div class="text" v-html="formatText(m)"></div></div>
         </div>
       </div>
     </div>
@@ -107,26 +108,28 @@ function formatText(m: ChatMessage): string {
       <div class="composer-hint">Enter to send • Shift+Enter for newline</div>
     </div>
   </div>
-</template>
+  </template>
 
 <style scoped>
-.bubble { max-width:100%; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.04); display:flex; flex-direction:column; gap:4px; }
-.chat-message.user .bubble { background:linear-gradient(135deg, rgba(0,128,255,0.25), rgba(0,128,255,0.15)); align-self:flex-end; }
-.chat-message.assistant .bubble { background:linear-gradient(135deg, rgba(100,255,140,0.20), rgba(100,255,160,0.10)); }
-.chat-message.system .bubble { background:rgba(255,255,255,0.06); border:1px dashed rgba(255,255,255,0.15); }
-.meta { display:flex; align-items:center; justify-content:space-between; font-size:11px; }
-.who { display:flex; align-items:center; gap:6px; }
-.who .icon { font-size:14px; }
-.who.assistant strong { color:#6cff9d; font-weight:600; }
-.who.user .you-label { color:#4dabff; font-weight:600; }
-.who.system em { color:#ffa640; font-style:italic; font-weight:600; }
-.ts { color:var(--muted); opacity:0.7; }
-.text { white-space:pre-wrap; line-height:1.35; font-size:13px; }
-.chat-message.user .text { font-weight:500; }
-.chat-message.assistant .text { font-style:normal; }
-.chat-message.system .text { font-style:italic; }
 .chat-card { display:flex; flex-direction:column; height:100%; }
-.chat-window { flex:1 1 auto; overflow:auto; padding:10px; display:flex; flex-direction:column; gap:8px; min-height:0 }
+.chat-window { flex:1 1 auto; overflow:auto; padding:10px; display:flex; flex-direction:column; gap:10px; min-height:0 }
+
+.chat-row { display:flex; }
+.row-inner { display:flex; align-items:flex-end; gap:8px; max-width:88%; }
+.row-inner.right { margin-left:auto; justify-content:flex-end; }
+.row-inner.center { margin: 0 auto; justify-content:center; }
+
+.avatar { width:22px; height:22px; }
+.avatar.emoji { font-size:18px; line-height:22px; display:flex; align-items:center; justify-content:center; }
+.avatar.img { width:20px; height:20px; filter:drop-shadow(0 1px 1px rgba(0,0,0,0.25)); }
+
+.bubble { padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.04); }
+.bubble.user { background:linear-gradient(135deg, rgba(0,128,255,0.22), rgba(0,128,255,0.12)); border:1px solid rgba(0,128,255,0.35); }
+.bubble.assistant { background:linear-gradient(135deg, rgba(100,255,160,0.22), rgba(100,255,160,0.12)); border:1px solid rgba(100,255,160,0.35); }
+.bubble.system { background:rgba(255,255,255,0.06); border:1px dashed rgba(255,255,255,0.15); }
+
+.text { white-space:pre-wrap; line-height:1.35; font-size:13px; }
+
 .chat-composer { flex:0 0 auto; display:flex; flex-direction:column; gap:6px; padding:8px; border-top:1px solid rgba(255,255,255,0.04); background:var(--vscode-editor-background); }
 .composer-wrapper { display:flex; align-items:flex-end; gap:8px; }
 .composer-textarea { flex:1; padding:10px; border-radius:10px; border:1px solid rgba(0,0,0,0.12); background:var(--vscode-editor-background); color:var(--vscode-editor-foreground); resize:none; overflow:hidden; min-height:34px; max-height:200px; font-family:inherit }

@@ -74,6 +74,51 @@ class AssistantViewProvider {
     `;
         // Expose this webview so commands can post messages to it
         (0, extension_1.setAssistantWebviewRef)(webview);
+        webview.onDidReceiveMessage(async (msg) => {
+            if (msg?.type !== 'chat-send')
+                return;
+            const userText = msg.message?.text ?? '';
+            if (!userText.trim())
+                return;
+            // Read URL from settings (or hardcode during dev)
+            const cfg = vscode.workspace.getConfiguration();
+            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: userText }),
+                });
+                // Parse JSON leniently; treat unknown shape safely
+                const data = await res.json().catch(() => ({}));
+                const replyText = (typeof data?.response === 'string' && data.response) ||
+                    (typeof data?.reply === 'string' && data.reply) ||
+                    (typeof data?.text === 'string' && data.text) ||
+                    (typeof data?.error === 'string' && data.error) ||
+                    (await res.text().catch(() => '')) ||
+                    '(No response)';
+                webview.postMessage({
+                    type: 'chat-receive',
+                    message: {
+                        id: `a-${Date.now()}`,
+                        role: res.ok ? 'assistant' : 'system',
+                        text: res.ok ? replyText : `Backend error (${res.status}): ${replyText}`,
+                        ts: Date.now(),
+                    },
+                });
+            }
+            catch (e) {
+                webview.postMessage({
+                    type: 'chat-receive',
+                    message: {
+                        id: `s-${Date.now()}`,
+                        role: 'system',
+                        text: `Request failed: ${e?.message || String(e)}`,
+                        ts: Date.now(),
+                    },
+                });
+            }
+        });
         view.onDidDispose(() => (0, extension_1.setAssistantWebviewRef)(undefined));
     }
 }
@@ -82,6 +127,4 @@ exports.AssistantViewProvider = AssistantViewProvider;
 function setAssistantWebview(wv) {
     (0, extension_1.setAssistantWebviewRef)(wv);
 }
-// Chat-only view provider (separate sidebar view)
-// ChatViewProvider removed; chat now rendered as a tab inside AssistantViewProvider's bundle.
 //# sourceMappingURL=view.js.map
