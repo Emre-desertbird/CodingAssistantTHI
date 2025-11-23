@@ -1,100 +1,80 @@
 import os
-from flask import Flask, jsonify
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
+from mcp_client import MCPClient
+import uvicorn
 
-# ------------------------------------------------------------
-# Flask Backend for Groq API Integration (Controller-Service Pattern)
-# ------------------------------------------------------------
-# This service uses the Controller-Service pattern to handle requests.
-# The application factory creates a Flask app with the following endpoints:
-#
-# POST /groq - Process chat messages through Groq API
-# GET  /health - Health check endpoint for service monitoring
-#
-# The application includes fallback error handling for controller initialization
-# failures and proper environment variable configuration.
-# ------------------------------------------------------------
-
-# Load environment variables from password.env
 load_dotenv("password.env")
 
-
 def create_app():
-    """
-    Create and configure the Flask application using application factory pattern.
-    Initializes controllers and registers routes with proper error handling.
-    """
-    app = Flask(__name__)
-    
-    try:
-        # Import and initialize the Groq controller
-        from groq_controller import GroqController
-        
-        # Initialize controller with service dependency injection
-        groq_controller = GroqController()
-        print("GroqController initialized successfully")
+    """Application factory for FastAPI app."""
+    app = FastAPI()
 
-        # Register application routes
-        @app.route("/groq", methods=["POST"])
-        def groq_endpoint():
-            """
-            Handle POST requests to /groq.
-            Forwards requests to GroqController for processing.
-            """
-            return groq_controller.handle_chat_request()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
-        @app.route("/health", methods=["GET"])
-        def health_check():
-            """
-            Health check endpoint for service monitoring.
-            Returns service status and version information.
-            """
-            return jsonify({
-                "status": "healthy", 
-                "service": "groq-api",
-                "version": "1.0.0"
-            })
+    # Initialize MCP Client
+    mcp_client = MCPClient()
 
-    except ImportError as e:
-        # Handle module import errors gracefully
-        print(f"Import error: {e}")
-        
-        @app.route("/groq", methods=["POST"])
-        def groq_fallback():
-            return jsonify({
-                "error": "Controller import failed",
-                "message": "Check groq_controller.py file exists and is properly configured"
-            }), 500
-        
-        @app.route("/health", methods=["GET"])
-        def health_check_fallback():
-            return jsonify({
-                "status": "unhealthy", 
-                "error": "Controller import failed"
-            }), 500
+    # ---------------------------------------------------------
+    # User-facing endpoints
+    # ---------------------------------------------------------
 
-    except Exception as e:
-        # Handle any other initialization errors
-        print(f"Error initializing controllers: {e}")
-        
-        @app.route("/groq", methods=["POST"])
-        def groq_fallback():
-            return jsonify({
-                "error": "Controller initialization failed",
-                "details": str(e)
-            }), 500
-        
-        @app.route("/health", methods=["GET"])
-        def health_check_fallback():
-            return jsonify({
-                "status": "unhealthy", 
-                "error": "Controller initialization failed"
-            }), 500
+    @app.post("/chat")
+    async def chat_endpoint(request: Request):
+        """
+        Main chat endpoint.
+        Passes messages through the MCP client.
+        """
+        body = await request.json()
+        user_message = body.get("message", "").strip()
+
+        if not user_message:
+            raise HTTPException(status_code=400, detail="Missing 'message' field")
+
+        try:
+            result = mcp_client.send_chat_request(user_message)
+            return result
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/tools")
+    async def list_tools():
+        """List all available tools through MCP."""
+        return {"tools": mcp_client.get_available_tools()}
+
+    @app.post("/tools/{tool_name}")
+    async def execute_tool(tool_name: str, request: Request):
+        """Execute a specific tool through MCP."""
+        try:
+            body = await request.json()
+            result = mcp_client.execute_tool(tool_name, body)
+            return result
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/health")
+    async def health_check():
+        """Health check endpoint."""
+        return {
+            "status": "healthy",
+            "service": "mcp-host-application",
+            "version": "2.0.0",
+            "architecture": "MCP",
+        }
 
     return app
 
 
+app = create_app()
+
 if __name__ == "__main__":
-    # Run on all network interfaces for local and LAN access
-    app = create_app()
-    app.run(host="0.0.0.0", port=3000, debug=True)
+    uvicorn.run("app:app", host="0.0.0.0", port=3000, reload=True)
