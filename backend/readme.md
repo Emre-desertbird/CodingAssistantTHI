@@ -10,13 +10,13 @@ The backend follows the MCP layered architecture:
 
 ```
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃  Host Application (FastAPI)   ┃  ← app.py
+┃  Host Application (FastAPI)    ┃  ← app.py
 ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
-┃         MCP Client            ┃  ← mcp_client.py
+┃         MCP Client             ┃  ← mcp_client.py
 ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
-┃         MCP Server            ┃  ← mcp_server.py
+┃         MCP Server             ┃  ← mcp_server.py
 ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
-┃     External Data/Tools       ┃  ← tools/*.py
+┃     External Data/Tools        ┃  ← tools/*.py
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
