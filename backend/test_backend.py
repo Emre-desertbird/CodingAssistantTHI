@@ -1,174 +1,464 @@
 import json
 import os
 import sys
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 # ------------------------------------------------------------
-# Groq API Test Suite
+# MCP Backend Test Suite
 # ------------------------------------------------------------
-# Comprehensive test runner for the Groq API Flask application.
-# Tests all application layers without external testing frameworks.
+# Comprehensive test runner for the MCP architecture.
+# Tests all layers: Host Application, MCP Client, MCP Server, Tools
 #
 # Test Coverage:
-# - Application endpoints and health checks
-# - Controller request validation and error handling
-# - Service layer business logic and input validation
-# - Content cleaning and think tag removal
+# - Host Application endpoints (app.py)
+# - MCP Client messaging (mcp_client.py)
+# - MCP Server tool routing (mcp_server.py)
+# - External tools (tools/*.py)
 # ------------------------------------------------------------
 
+from fastapi.testclient import TestClient
 from app import create_app
-from groq_controller import GroqController
-from groq_service import GroqService
+from mcp_client import MCPClient
+from mcp_server import MCPServer
+from tools.groq_tool import GroqTool
+from tools.file_tool import FileTool
+from tools.web_tool import WebTool
 
+# ============================================================
+# HOST APPLICATION TESTS (app.py)
+# ============================================================
 
 def test_health_endpoint():
     """Test health endpoint returns proper response structure."""
     print("Testing health endpoint...")
     
     app = create_app()
-    client = app.test_client()
+    client = TestClient(app)
     
     response = client.get('/health')
     assert response.status_code == 200
     
-    data = json.loads(response.data)
+    data = response.json()
     assert data['status'] == 'healthy'
-    assert data['service'] == 'groq-api'
+    assert data['architecture'] == 'MCP'
     print("PASS: Health endpoint test passed")
 
 
-def test_groq_endpoint_validation():
-    """Test GROQ endpoint input validation and error handling."""
-    print("Testing GROQ endpoint validation...")
+def test_chat_endpoint_validation():
+    """Test /chat endpoint input validation."""
+    print("Testing /chat endpoint validation...")
     
     app = create_app()
-    client = app.test_client()
-    
-    # Test missing message field
-    response = client.post('/groq', json={})
-    assert response.status_code == 400
-    
-    # Test empty message content
-    response = client.post('/groq', json={"message": "   "})
-    assert response.status_code == 400
-    print("PASS: GROQ endpoint validation test passed")
-
-
-def test_groq_endpoint_success():
-    """Test GROQ endpoint with valid requests and mocked service."""
-    print("Testing GROQ endpoint success case...")
-    
-    app = create_app()
-    client = app.test_client()
-    
-    # Mock service layer to prevent external API calls
-    with patch('groq_service.GroqService.get_chat_completion') as mock_service:
-        mock_service.return_value = {"response": "Mocked response"}
-        
-        response = client.post('/groq', json={"message": "Test message"})
-        assert response.status_code == 200
-        
-        data = json.loads(response.data)
-        assert data['response'] == "Mocked response"
-    
-    print("PASS: GROQ endpoint success test passed")
-
-
-def test_service_validation():
-    """Test service layer input validation and error handling."""
-    print("Testing service validation...")
-    
-    # Store original API key for restoration
-    original_api_key = os.environ.get('GROQ_API_KEY')
+    client = TestClient(app)
     
     try:
-        # Test service initialization without API key
+        # Test missing message field
+        response = client.post('/chat', json={})
+        assert response.status_code == 400, f"Expected 400, got {response.status_code}"
+        
+        # Test empty message content
+        response = client.post('/chat', json={"message": ""})
+        assert response.status_code == 400, f"Expected 400, got {response.status_code}"
+        
+        # Test whitespace-only message
+        response = client.post('/chat', json={"message": "   "})
+        assert response.status_code == 400, f"Expected 400, got {response.status_code}"
+        
+        print("PASS: /chat endpoint validation test passed")
+    except AssertionError as e:
+        print(f"FAIL: {e}")
+        raise
+
+
+def test_chat_endpoint_success():
+    """Test /chat endpoint with mocked MCP layers."""
+    print("Testing /chat endpoint success case...")
+    
+    app = create_app()
+    client = TestClient(app)
+    
+    with patch('mcp_client.MCPClient.send_chat_request') as mock_client:
+        mock_client.return_value = {"content": {"response": "Mocked MCP response"}}
+        
+        response = client.post('/chat', json={"message": "Test message"})
+        assert response.status_code == 200
+        
+        data = response.json()
+        assert "content" in data
+    
+    print("PASS: /chat endpoint success test passed")
+
+
+def test_tools_list_endpoint():
+    """Test /tools endpoint returns available tools."""
+    print("Testing /tools endpoint...")
+    
+    app = create_app()
+    client = TestClient(app)
+    
+    with patch('mcp_client.MCPClient.get_available_tools') as mock_tools:
+        mock_tools.return_value = [
+            {"name": "groq_chat", "description": "Test tool"}
+        ]
+        
+        response = client.get('/tools')
+        assert response.status_code == 200
+        
+        data = response.json()
+        assert "tools" in data
+    
+    print("PASS: /tools endpoint test passed")
+
+
+# ============================================================
+# MCP CLIENT TESTS (mcp_client.py)
+# ============================================================
+
+def test_mcp_client_request_format():
+    """Test MCP Client creates proper JSON-RPC requests."""
+    print("Testing MCP Client request format...")
+    
+    with patch.object(MCPServer, 'handle_request') as mock_server:
+        mock_server.return_value = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"content": {"response": "Test"}}
+        }
+        
+        client = MCPClient()
+        client.send_chat_request("Hello")
+        
+        # Verify request format
+        call_args = mock_server.call_args[0][0]
+        assert call_args["jsonrpc"] == "2.0"
+        assert call_args["method"] == "tools/call"
+        assert "params" in call_args
+    
+    print("PASS: MCP Client request format test passed")
+
+
+def test_mcp_client_tool_execution():
+    """Test MCP Client can execute tools."""
+    print("Testing MCP Client tool execution...")
+    
+    with patch.object(MCPServer, 'handle_request') as mock_server:
+        mock_server.return_value = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"content": {"entries": [], "count": 0}}
+        }
+        
+        client = MCPClient()
+        result = client.execute_tool("list_directory", {"path": "."})
+        
+        assert "content" in result
+    
+    print("PASS: MCP Client tool execution test passed")
+
+
+# ============================================================
+# MCP SERVER TESTS (mcp_server.py)
+# ============================================================
+
+def test_mcp_server_tools_list():
+    """Test MCP Server returns list of registered tools."""
+    print("Testing MCP Server tools/list...")
+    
+    server = MCPServer()
+    
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {}
+    }
+    
+    response = server.handle_request(request)
+    
+    assert "result" in response
+    assert "tools" in response["result"]
+    assert len(response["result"]["tools"]) > 0
+    
+    # Check tool structure
+    tool = response["result"]["tools"][0]
+    assert "name" in tool
+    assert "description" in tool
+    assert "inputSchema" in tool
+    
+    print("PASS: MCP Server tools/list test passed")
+
+
+def test_mcp_server_unknown_method():
+    """Test MCP Server handles unknown methods."""
+    print("Testing MCP Server unknown method handling...")
+    
+    server = MCPServer()
+    
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "unknown/method",
+        "params": {}
+    }
+    
+    response = server.handle_request(request)
+    
+    assert "error" in response
+    assert response["error"]["code"] == -32601
+    
+    print("PASS: MCP Server unknown method test passed")
+
+
+def test_mcp_server_unknown_tool():
+    """Test MCP Server handles unknown tool calls."""
+    print("Testing MCP Server unknown tool handling...")
+    
+    server = MCPServer()
+    
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "nonexistent_tool", "arguments": {}}
+    }
+    
+    response = server.handle_request(request)
+    
+    assert "error" in response
+    
+    print("PASS: MCP Server unknown tool test passed")
+
+
+# ============================================================
+# EXTERNAL TOOLS TESTS (tools/*.py)
+# ============================================================
+
+def test_groq_tool_validation():
+    """Test Groq tool input validation."""
+    print("Testing Groq tool validation...")
+    
+    tool = GroqTool()
+    
+    # Test empty message
+    result = tool.chat("")
+    assert "error" in result
+    
+    # Test whitespace message
+    result = tool.chat("   ")
+    assert "error" in result
+    
+    print("PASS: Groq tool validation test passed")
+
+
+def test_groq_tool_missing_api_key():
+    """Test Groq tool handles missing API key."""
+    print("Testing Groq tool missing API key...")
+    
+    original_key = os.environ.get('GROQ_API_KEY')
+    
+    try:
         if 'GROQ_API_KEY' in os.environ:
             del os.environ['GROQ_API_KEY']
         
-        try:
-            GroqService()
-            assert False, "Service should require GROQ_API_KEY"
-        except ValueError:
-            pass  # Expected behavior
+        tool = GroqTool()
+        result = tool.chat("Hello")
         
-        # Restore API key for remaining tests
-        if original_api_key:
-            os.environ['GROQ_API_KEY'] = original_api_key
-        
-        service = GroqService()
-        
-        # Test empty message validation
-        try:
-            service.get_chat_completion("")
-            assert False, "Service should reject empty messages"
-        except ValueError:
-            pass  # Expected behavior
-        
-        # Test whitespace-only message validation
-        try:
-            service.get_chat_completion("   ")
-            assert False, "Service should reject whitespace-only messages"
-        except ValueError:
-            pass  # Expected behavior
-        
-        print("PASS: Service validation test passed")
+        assert "error" in result
+        assert "GROQ_API_KEY" in result["error"]
         
     finally:
-        # Ensure API key is always restored
-        if original_api_key and 'GROQ_API_KEY' not in os.environ:
-            os.environ['GROQ_API_KEY'] = original_api_key
+        if original_key:
+            os.environ['GROQ_API_KEY'] = original_key
+    
+    print("PASS: Groq tool missing API key test passed")
+
+
+def test_file_tool_read():
+    """Test File tool read functionality."""
+    print("Testing File tool read...")
+    
+    tool = FileTool()
+    
+    # Test reading non-existent file
+    result = tool.read("nonexistent_file.txt")
+    assert "error" in result
+    
+    # Test directory traversal prevention
+    result = tool.read("../../../etc/passwd")
+    assert "error" in result
+    
+    print("PASS: File tool read test passed")
+
+
+def test_file_tool_list_directory():
+    """Test File tool list directory functionality."""
+    print("Testing File tool list directory...")
+    
+    tool = FileTool()
+    
+    result = tool.list_dir(".")
+    assert "entries" in result
+    assert "count" in result
+    assert result["count"] >= 0
+    
+    print("PASS: File tool list directory test passed")
+
+
+def test_file_tool_directory_traversal():
+    """Test File tool prevents directory traversal."""
+    print("Testing File tool directory traversal prevention...")
+    
+    tool = FileTool()
+    
+    # Test read traversal
+    result = tool.read("../secret.txt")
+    assert "error" in result
+    
+    # Test write traversal
+    result = tool.write("../../malicious.txt", "bad content")
+    assert "error" in result
+    
+    print("PASS: File tool directory traversal test passed")
+
+
+def test_web_tool_validation():
+    """Test Web tool URL validation."""
+    print("Testing Web tool URL validation...")
+    
+    tool = WebTool()
+    
+    # Test invalid URL (no protocol)
+    result = tool.fetch("example.com")
+    assert "error" in result
+    
+    print("PASS: Web tool URL validation test passed")
+
+
+# ============================================================
+# INTEGRATION TESTS
+# ============================================================
+
+def test_full_mcp_flow():
+    """Test complete MCP request flow with mocked external API."""
+    print("Testing full MCP flow...")
+    
+    with patch('tools.groq_tool.requests.post') as mock_post:
+        # Mock Groq API response
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "Hello from Groq!"}}]
+        }
+        mock_response.raise_for_status = MagicMock()
+        mock_post.return_value = mock_response
+        
+        # Set API key
+        original_key = os.environ.get('GROQ_API_KEY')
+        os.environ['GROQ_API_KEY'] = 'test_key'
+        
+        try:
+            # Create MCP stack
+            client = MCPClient()
+            result = client.send_chat_request("Test message")
+            
+            assert "content" in result
+            assert "response" in result["content"]
+            assert result["content"]["response"] == "Hello from Groq!"
+        finally:
+            if original_key:
+                os.environ['GROQ_API_KEY'] = original_key
+            else:
+                del os.environ['GROQ_API_KEY']
+    
+    print("PASS: Full MCP flow test passed")
 
 
 def test_think_tag_removal():
-    """Test think tag removal functionality from service responses."""
+    """Test think tag removal in Groq tool."""
     print("Testing think tag removal...")
     
-    service = GroqService()
-    
-    # Test single think tag removal
-    test_content = "Hello<think>Internal thought</think> world!"
-    result = service._remove_think_tags(test_content)
-    assert result == "Hello world!"
-    
-    # Test multiple think tag removal
-    complex_content = "Start<think>think1</think> middle<think>think2</think> end"
-    result = service._remove_think_tags(complex_content)
-    assert result == "Start middle end"
-    
-    # Test content without think tags
-    clean_content = "Simple message without think tags"
-    result = service._remove_think_tags(clean_content)
-    assert result == clean_content
+    with patch('tools.groq_tool.requests.post') as mock_post:
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "Hello<think>internal</think> world!"}}]
+        }
+        mock_response.raise_for_status = MagicMock()
+        mock_post.return_value = mock_response
+        
+        # Set API key
+        original_key = os.environ.get('GROQ_API_KEY')
+        os.environ['GROQ_API_KEY'] = 'test_key'
+        
+        try:
+            tool = GroqTool()
+            result = tool.chat("Test")
+            
+            assert result["response"] == "Hello world!"
+        finally:
+            if original_key:
+                os.environ['GROQ_API_KEY'] = original_key
+            else:
+                del os.environ['GROQ_API_KEY']
     
     print("PASS: Think tag removal test passed")
 
 
+# ============================================================
+# MAIN
+# ============================================================
+
 def main():
     """Run all tests and report results."""
-    print("Running Groq API Tests")
-    print("=" * 50)
+    print("=" * 60)
+    print("Running MCP Backend Test Suite")
+    print("=" * 60)
     
     tests = [
+        # Host Application Tests
         test_health_endpoint,
-        test_groq_endpoint_validation,
-        test_groq_endpoint_success,
-        test_service_validation,
-        test_think_tag_removal
+        test_chat_endpoint_validation,
+        test_chat_endpoint_success,
+        test_tools_list_endpoint,
+        
+        # MCP Client Tests
+        test_mcp_client_request_format,
+        test_mcp_client_tool_execution,
+        
+        # MCP Server Tests
+        test_mcp_server_tools_list,
+        test_mcp_server_unknown_method,
+        test_mcp_server_unknown_tool,
+        
+        # External Tools Tests
+        test_groq_tool_validation,
+        test_groq_tool_missing_api_key,
+        test_file_tool_read,
+        test_file_tool_list_directory,
+        test_file_tool_directory_traversal,
+        test_web_tool_validation,
+        
+        # Integration Tests
+        test_full_mcp_flow,
+        test_think_tag_removal,
     ]
     
     failed_tests = []
+    passed_count = 0
     
     for test in tests:
         try:
             test()
+            passed_count += 1
         except Exception as e:
             print(f"FAIL: {test.__name__} failed: {e}")
             failed_tests.append(test.__name__)
     
-    print("=" * 50)
+    print("=" * 60)
+    print(f"Results: {passed_count}/{len(tests)} tests passed")
+    
     if failed_tests:
-        print(f"Tests failed: {', '.join(failed_tests)}")
+        print(f"Failed tests: {', '.join(failed_tests)}")
         return 1
     else:
         print("All tests passed!")
