@@ -157,7 +157,7 @@ function formatText(m: ChatMessage): string {
           <div class="mode-select">
             <button class="mode-btn" @click="showModeMenu = !showModeMenu">{{ selectedMode }}</button>
             <div v-if="showModeMenu" class="mode-menu">
-              <div v-for="m in modes" :key="m" class="mode-item" @click="selectedMode = m; showModeMenu=false">{{ m }}</div>
+              <div v-for="m in modes" :key="m" class="mode-item" :class="{active: selectedMode===m}" @click="selectedMode = m; showModeMenu=false">{{ m }}</div>
             </div>
           </div>
           <button class="send-btn" @click="sendChat" aria-label="Send message">↵</button>
@@ -208,6 +208,7 @@ function formatText(m: ChatMessage): string {
 .mode-menu { position:absolute; bottom:44px; left:0; background:var(--vscode-editor-background); border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:6px 0; display:flex; flex-direction:column; gap:2px; min-width:150px; box-shadow:0 4px 12px rgba(0,0,0,0.30); }
 .mode-item { padding:6px 12px; font-size:12px; cursor:pointer; text-transform:capitalize; }
 .mode-item:hover { background:rgba(255,255,255,0.08); }
+.mode-item.active { background:linear-gradient(135deg, rgba(120,200,255,0.16), rgba(80,160,240,0.10)); font-weight:600; }
 .send-btn { width:44px; height:36px; border-radius:8px; background:var(--vscode-button-background); color:var(--vscode-button-foreground); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; font-weight:600 }
 .composer-hint { color:var(--muted); font-size:11px; margin-left:4px }
 </style>
