@@ -55,6 +55,7 @@ backend/
 |--------------------|-------------------------------|
 | `groq_chat`        | Send messages to Groq LLM API |
 | `groq_health`      | Check Groq API health status  |
+| `groq_suggestion`  | Request LLM code suggestions  |
 | `file_read`        | Read content from local files |
 | `file_write`       | Write content to local files  |
 | `list_directory`   | List files in a directory     |
@@ -69,6 +70,7 @@ backend/
 | Method | Endpoint        | Description                   |
 |--------|-----------------|-------------------------------|
 | `POST` | `/chat`         | Send chat message through MCP |
+| `POST` | `/suggestion`   | Request LLM code suggestions  |
 | `GET`  | `/tools`        | List all available tools      |
 | `POST` | `/tools/<name>` | Execute a specific tool       |
 | `GET`  | `/health`       | Health check endpoint         |
@@ -84,6 +86,25 @@ curl -X POST http://localhost:3000/chat \
 {
   "content": {
     "response": "I'm doing well, thank you!"
+  }
+}
+```
+
+```bash
+# Suggestion endpoint
+curl -X POST http://localhost:3000/suggestion \
+  -H "Content-Type: application/json" \
+  -d '{
+        "task": "improve",
+        "code": "bad_code = 1"
+      }'
+
+# Response format
+{
+  "content": {
+    "suggestion": "Refactored code...",
+    "task": "improve",
+    "model": "llama-3.1-8b-instant"
   }
 }
 ```
@@ -132,17 +153,10 @@ Server runs at `http://localhost:3000` with auto-reload enabled.
 
 ## Testing
 
-### Run comprehensive test suite (17 tests)
+### Run comprehensive test suite
 ```bash
 python test_backend.py
 ```
-
-**Test Coverage:**
-- Host Application endpoints (4 tests)
-- MCP Client messaging (2 tests)
-- MCP Server tool routing (3 tests)
-- External tools validation (6 tests)
-- Integration tests (2 tests)
 
 ### Test the API manually
 ```bash
@@ -156,6 +170,7 @@ python test_request.py -i
 **Interactive Commands:**
 ```
 > chat Hello, how are you?
+> suggest improve "def add(a,b): return a+b"
 > tools
 > exec groq_health {}
 > exec list_directory {"path": "."}
@@ -175,6 +190,14 @@ curl http://localhost:3000/tools
 curl -X POST http://localhost:3000/chat \
   -H "Content-Type: application/json" \
   -d '{"message": "What tools do you have?"}'
+
+# Request Suggestions
+  curl -X POST http://localhost:3000/suggestion \
+  -H "Content-Type: application/json" \
+  -d '{
+        "task": "improve",
+        "code": "bad_code = 1"
+      }'
 
 # Execute a tool directly
 curl -X POST http://localhost:3000/tools/groq_health \

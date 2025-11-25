@@ -43,7 +43,6 @@ def test_health_endpoint():
     assert data['architecture'] == 'MCP'
     print("PASS: Health endpoint test passed")
 
-
 def test_chat_endpoint_validation():
     """Test /chat endpoint input validation."""
     print("Testing /chat endpoint validation...")
@@ -69,7 +68,6 @@ def test_chat_endpoint_validation():
         print(f"FAIL: {e}")
         raise
 
-
 def test_chat_endpoint_success():
     """Test /chat endpoint with mocked MCP layers."""
     print("Testing /chat endpoint success case...")
@@ -88,6 +86,50 @@ def test_chat_endpoint_success():
     
     print("PASS: /chat endpoint success test passed")
 
+def test_suggestion_validation():
+    """Test /suggestion endpoint validation."""
+    print("Testing /suggestion endpoint validation...")
+
+    app = create_app()
+    client = TestClient(app)
+
+    # Missing field
+    response = client.post('/suggestion', json={})
+    assert response.status_code == 400
+
+    # Empty code
+    response = client.post('/suggestion', json={"code": ""})
+    assert response.status_code == 400
+
+    # Whitespace
+    response = client.post('/suggestion', json={"code": "   "})
+    assert response.status_code == 400
+
+    print("PASS: /suggestion endpoint validation test passed")
+
+def test_suggestion_success():
+    """Test /suggestion endpoint success case."""
+    print("Testing /suggestion endpoint success case...")
+
+    app = create_app()
+    client = TestClient(app)
+
+    with patch('mcp_client.MCPClient.send_suggestion_request') as mock_client:
+        mock_client.return_value = {
+                "suggestion": "Improved code",
+                "task": "improve"
+        }
+
+        response = client.post('/suggestion', json={
+            "code": "print('hi')",
+            "task": "improve"
+        })
+
+        assert response.status_code == 200
+        data = response.json()
+        assert "suggestion" in data
+
+    print("PASS: /suggestion endpoint success test passed")
 
 def test_tools_list_endpoint():
     """Test /tools endpoint returns available tools."""
@@ -114,7 +156,7 @@ def test_tools_list_endpoint():
 # MCP CLIENT TESTS (mcp_client.py)
 # ============================================================
 
-def test_mcp_client_request_format():
+def test_mcp_client_chat_request_format():
     """Test MCP Client creates proper JSON-RPC requests."""
     print("Testing MCP Client request format...")
     
@@ -136,6 +178,26 @@ def test_mcp_client_request_format():
     
     print("PASS: MCP Client request format test passed")
 
+def test_mcp_client_suggestion_request_format():
+    """Test MCP Client creates proper JSON-RPC request for suggestion."""
+    print("Testing MCP Client suggestion request format...")
+
+    with patch.object(MCPServer, 'handle_request') as mock_server:
+        mock_server.return_value = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"suggestion": "Test suggestion"}
+        }
+
+        client = MCPClient()
+        client.send_suggestion_request("print('hello')")
+
+        call_args = mock_server.call_args[0][0]
+        assert call_args["jsonrpc"] == "2.0"
+        assert call_args["method"] == "tools/call"
+        assert call_args["params"]["name"] == "groq_suggestion"
+
+    print("PASS: MCP Client suggestion request format test passed")
 
 def test_mcp_client_tool_execution():
     """Test MCP Client can execute tools."""
@@ -403,6 +465,38 @@ def test_think_tag_removal():
     
     print("PASS: Think tag removal test passed")
 
+def test_full_suggestion_flow():
+    """Test full suggestion flow with mocked Groq API."""
+    print("Testing full suggestion flow...")
+
+    with patch('tools.groq_tool.requests.post') as mock_post:
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "Refactored code"}}]
+        }
+        mock_response.raise_for_status = MagicMock()
+        mock_post.return_value = mock_response
+
+        original_key = os.environ.get('GROQ_API_KEY')
+        os.environ['GROQ_API_KEY'] = 'test_key'
+
+        try:
+            client = MCPClient()
+            result = client.send_suggestion_request("bad_code = 1")
+
+            # FIX: Your MCP client returns {"content": {...}}
+            assert "content" in result
+            assert "suggestion" in result["content"]
+            assert result["content"]["suggestion"] == "Refactored code"
+
+        finally:
+            if original_key:
+                os.environ['GROQ_API_KEY'] = original_key
+            else:
+                del os.environ['GROQ_API_KEY']
+
+    print("PASS: Full suggestion flow test passed")
 
 # ============================================================
 # MAIN
@@ -419,10 +513,13 @@ def main():
         test_health_endpoint,
         test_chat_endpoint_validation,
         test_chat_endpoint_success,
+        test_suggestion_validation,
+        test_suggestion_success,
         test_tools_list_endpoint,
         
         # MCP Client Tests
-        test_mcp_client_request_format,
+        test_mcp_client_chat_request_format,
+        test_mcp_client_suggestion_request_format,
         test_mcp_client_tool_execution,
         
         # MCP Server Tests
@@ -441,6 +538,7 @@ def main():
         # Integration Tests
         test_full_mcp_flow,
         test_think_tag_removal,
+        test_full_suggestion_flow,
     ]
     
     failed_tests = []

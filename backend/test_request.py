@@ -1,6 +1,7 @@
 import requests
 import json
 
+
 # ------------------------------------------------------------
 # MCP Backend Test Client
 # ------------------------------------------------------------
@@ -39,6 +40,15 @@ def test_chat(message: str = "Hello, how are you today?"):
     print_response(f"Chat: '{message}'", response)
     return response.ok
 
+def test_suggestion(code: str = "def add(x,y): return x+y"):
+    payload = {
+        "code": code,
+        "context": "math function",
+        "task": "improve"
+    }
+    response = requests.post(f"{BASE_URL}/suggestion", json=payload)
+    print_response("Suggestion", response)
+    return response.ok
 
 def test_list_tools():
     """Test list tools endpoint."""
@@ -80,6 +90,9 @@ def run_all_tests():
     # Chat Test
     results.append(("Chat", test_chat("Hello, what tools do you have available?")))
     
+    # suggestion Test
+    results.append(("Suggestion", test_suggestion("def add(x,y): return x+y")))
+    
     # Execute Tools
     results.append(("Tool: list_directory", 
                    test_execute_tool("list_directory", {"path": "."})))
@@ -109,6 +122,7 @@ def interactive_mode():
     print("="*60)
     print("Commands:")
     print("  chat <message>     - Send a chat message")
+    print("  suggestion <code>  - Get code suggestion")
     print("  tools              - List available tools")
     print("  exec <tool> <json> - Execute a tool")
     print("  health             - Check server health")
@@ -134,6 +148,10 @@ def interactive_mode():
             elif cmd.startswith("chat "):
                 message = cmd[5:].strip()
                 test_chat(message)
+
+            elif cmd.startswith("suggestion "):
+                code = cmd[15:].strip()
+                test_suggestion(code)
             
             elif cmd.startswith("exec "):
                 parts = cmd[5:].strip().split(" ", 1)

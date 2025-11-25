@@ -60,6 +60,30 @@ class MCPClient:
         
         return response.get("result", {})
     
+    def send_suggestion_request(self, code: str, context: str = None, task: str = "improve") -> dict:
+        """
+        Code suggestion request via MCP.
+        Calls MCP tool 'suggestion'.
+        """
+        request = self._create_request(
+            method="tools/call",
+            params={
+                "name": "groq_suggestion",
+                "arguments": {
+                    "code": code,
+                    "context": context,
+                    "task": task
+                }
+            }
+        )
+
+        response = self._send_request(request)
+
+        if "error" in response:
+            raise Exception(response["error"]["message"])
+
+        return response.get("result", {})
+    
     def get_available_tools(self) -> List[Dict]:
         """
         Get list of all available tools from MCP Server.

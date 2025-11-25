@@ -69,6 +69,31 @@ class MCPServer:
             handler=groq.health_check
         )
         
+        self._register_tool(
+            name="groq_suggestion",
+            description="Get code suggestions from specialized coding model",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "Code snippet to analyze"
+                    },
+                    "context": {
+                        "type": "string",
+                        "description": "Optional context about the code"
+                    },
+                    "task": {
+                        "type": "string",
+                        "enum": ["improve", "debug", "explain", "complete", "optimize", "refactor"],
+                        "description": "Type of suggestion to get"
+                    }
+                },
+                "required": ["code"]
+            },
+            handler=groq.suggestion
+        )
+        
         # File Tools
         file_tool = FileTool()
         self._register_tool(

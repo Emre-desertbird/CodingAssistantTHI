@@ -10,6 +10,7 @@ class GroqTool:
         self.api_key = os.getenv("GROQ_API_KEY")
         self.base_url = "https://api.groq.com/openai/v1/chat/completions"
         self.default_model = os.getenv("GROQ_MODEL", "qwen/qwen3-32b")
+        self.coder_model = os.getenv("GROQ_CODER_MODEL", "llama-3.1-8b-instant")
     
     def health_check(self) -> Dict:
         """
@@ -88,6 +89,61 @@ class GroqTool:
             
             return {"response": content}
             
+        except requests.Timeout:
+            return {"error": "Request timed out"}
+        except Exception as e:
+            return {"error": str(e)}
+        
+    def suggestion(self, code: str, context: str = None, task: str = "improve") -> dict:
+        """
+        Use Groq to generate code suggestions.
+        """
+        import requests
+
+        prompts = {
+            "improve": f"Improve this code:\n\n```\n{code}\n```\n\nProvide improved version with explanations.",
+            "debug": f"Find and fix bugs:\n\n```\n{code}\n```\n\nExplain the issues.",
+            "explain": f"Explain this code:\n\n```\n{code}\n```",
+            "complete": f"Complete this code:\n\n```\n{code}\n```",
+            "optimize": f"Optimize for performance:\n\n```\n{code}\n```",
+            "refactor": f"Refactor following best practices:\n\n```\n{code}\n```"
+        }
+
+        prompt = prompts.get(task, prompts["improve"])
+
+        if context:
+            prompt = f"Context: {context}\n\n{prompt}"
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+
+        data = {
+            "model": self.coder_model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.7,
+            "max_tokens": 2000
+        }
+
+        try:
+            response = requests.post(
+                self.base_url,
+                headers=headers,
+                json=data,
+                timeout=45
+            )
+            response.raise_for_status()
+
+            result = response.json()
+            suggestion = result["choices"][0]["message"]["content"]
+
+            return {
+                "suggestion": suggestion,
+                "task": task,
+                "model": self.coder_model
+            }
+
         except requests.Timeout:
             return {"error": "Request timed out"}
         except Exception as e:

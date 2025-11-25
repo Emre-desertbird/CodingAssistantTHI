@@ -46,6 +46,34 @@ def create_app():
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
 
+    @app.post("/suggestion")
+    async def suggestion_endpoint(request: Request):
+        """
+        Code suggestion endpoint.
+        Passes code, context, and task to MCP.
+        """
+        body = await request.json()
+
+        code = body.get("code", "").strip()
+        context = body.get("context")
+        task = body.get("task", "improve").strip()
+
+        if not code:
+            raise HTTPException(status_code=400, detail="Missing 'code' field")
+
+        try:
+            result = mcp_client.send_suggestion_request(
+                code=code,
+                context=context,
+                task=task
+            )
+            return result
+
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+    
     @app.get("/tools")
     async def list_tools():
         """List all available tools through MCP."""
