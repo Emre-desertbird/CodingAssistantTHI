@@ -167,11 +167,11 @@ function formatText(m: ChatMessage): string {
 
 .chat-row { display:flex; }
  .row-inner { display:flex; align-items:flex-end; gap:8px; width:100%; }
- .row-inner.right { margin-left:auto; justify-content:flex-end; }
- .row-inner.assistant { justify-content:flex-start; }
+ .row-inner.right { margin-left:auto; justify-content:flex-end; padding-left:16px; }
+ .row-inner.assistant { justify-content:flex-start; padding-right:16px; }
 .row-inner.center { margin: 0 auto; justify-content:center; }
 
-.bubble { padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.04); }
+ .bubble { padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.04); max-width:calc(100% - 40px); }
 .bubble.user { background:linear-gradient(135deg, rgba(0,128,255,0.22), rgba(0,128,255,0.12)); border:1px solid rgba(0,128,255,0.35); }
 .bubble.assistant { background:linear-gradient(135deg, rgba(100,255,160,0.22), rgba(100,255,160,0.12)); border:1px solid rgba(100,255,160,0.35); }
 .bubble.system { background:rgba(255,255,255,0.06); border:1px dashed rgba(255,255,255,0.15); }
