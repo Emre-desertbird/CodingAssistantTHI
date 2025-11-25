@@ -16,7 +16,8 @@ const messages = ref<ChatMessage[]>([
 const modes = ['get-suggestions','chat','code-summary'];
 const selectedMode = ref('chat');
 const showModeMenu = ref(false);
-const preCommitEnabled = ref(false);
+const preCommitEnabled = ref(true);
+const errorFinderEnabled = ref(true);
 const showSettings = ref(false);
 const thinking = ref(false);
 let lastThinkingId: string | null = null;
@@ -137,6 +138,12 @@ function formatText(m: ChatMessage): string {
               <label>
                 <span>pre-commit</span>
                 <div class="toggle" :class="{on: preCommitEnabled}" @click="preCommitEnabled = !preCommitEnabled"></div>
+              </label>
+            </div>
+            <div class="setting-item">
+              <label>
+                <span>error finder</span>
+                <div class="toggle" :class="{on: errorFinderEnabled}" @click="errorFinderEnabled = !errorFinderEnabled"></div>
               </label>
             </div>
           </div>
