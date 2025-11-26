@@ -103,7 +103,7 @@ class AssistantViewProvider {
                 return;
             // Get backend URL from settings
             const cfg = vscode.workspace.getConfiguration();
-            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
+            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/chat');
             try {
                 const res = await fetch(url, {
                     method: 'POST',
@@ -112,7 +112,11 @@ class AssistantViewProvider {
                 });
                 // Parse response safely
                 const data = await res.json().catch(() => ({}));
-                const replyText = (typeof data?.response === 'string' && data.response) ||
+                const replyText = 
+                // MCP response structure: data.content.response
+                (typeof data?.content?.response === 'string' && data.content.response) ||
+                    // Fallback alte Struktur
+                    (typeof data?.response === 'string' && data.response) ||
                     (typeof data?.reply === 'string' && data.reply) ||
                     (typeof data?.text === 'string' && data.text) ||
                     (typeof data?.error === 'string' && data.error) ||

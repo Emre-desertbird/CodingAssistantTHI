@@ -1,22 +1,10 @@
 import * as vscode from 'vscode';
+import { loadMessages, clearMessages } from './extension';
 
-// This function is called when user switches mode in the UI
-// Add your mode-specific logic here
 export async function handleModeSwitch(mode: string, ctx: vscode.ExtensionContext) {
-  if (mode === 'chat') {
-    // Add your chat mode logic here
-    console.log('Chat mode activated');
-  }
-  
-  if (mode === 'get-suggestions') {
-    // Add your suggestions mode logic here
-    console.log('Get suggestions mode activated');
-  }
-  
-  if (mode === 'code-summary') {
-    // Add your code summary mode logic here
-    console.log('Code summary mode activated');
-  }
-  
-  return { success: true, mode };
+  let messages = loadMessages(mode); 
+
+  console.log(`${mode} mode activated, ${messages.length} messages loaded`);
+
+  return { success: true, mode, messages };
 }

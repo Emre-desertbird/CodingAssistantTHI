@@ -3,26 +3,30 @@
   "displayName": "THI Coding Assistant",
   "version": "0.0.1",
   "publisher": "PROJECT.3",
-  "engines": { "vscode": "^1.90.0" },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
   "main": "./dist/extension.js",
-  "activationEvents": [
-
-  ],
+  "activationEvents": [],
   "contributes": {
-    
     "viewsContainers": {
-      "activitybar": [ 
-        { 
-          "id": "thi-coding-assistant", 
-          "title": "CAT", 
+      "activitybar": [
+        {
+          "id": "thi-coding-assistant",
+          "title": "CAT",
           "icon": "resources/assistant-dark.svg",
-          "initialSize": 500 
+          "initialSize": 500
         }
       ]
     },
     "views": {
       "thi-coding-assistant": [
-        { "id": "codingAssistant.view", "name": "Coding Assistant THI", "type": "webview", "icon": "resources/assistant-dark.svg" }
+        {
+          "id": "codingAssistant.view",
+          "name": "Coding Assistant THI",
+          "type": "webview",
+          "icon": "resources/assistant-dark.svg"
+        }
       ]
     },
     "menus": {}
@@ -38,10 +42,14 @@
     "package": "vsce package"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20",
     "@types/vscode": "^1.93.0",
     "concurrently": "^9.0.0",
     "typescript": "^5.4.0",
     "vsce": "^2.15.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.6"
   }
 }

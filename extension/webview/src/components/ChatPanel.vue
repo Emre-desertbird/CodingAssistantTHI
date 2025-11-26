@@ -72,7 +72,7 @@ const onModeSelect = (newMode: string) => {
   selectedMode.value = newMode;
   showModeMenu.value = false;
 
-  // Example: notify extension host when mode changes
+  // Notify VSCode extension host about the mode change
   vscode?.postMessage({
     type: 'mode-action',
     action: 'switch-mode',
@@ -80,11 +80,45 @@ const onModeSelect = (newMode: string) => {
     payload: { timestamp: Date.now() },
   });
 
-  // TODO: Add UI feedback here if needed
+  // Clear the local UI before loading new messages for the selected mode
+  // (optional but recommended)
+  messages.value = [
+    {
+      id: `sys-${Date.now()}`,
+      role: 'system',
+      text: `Switched to "${newMode}" mode.`,
+      ts: Date.now(),
+    }
+  ];
+
+  // Request the backend (view.ts) to load saved messages for this mode
+  vscode?.postMessage({
+    type: 'load-messages',
+    mode: newMode
+  });
+};
+const clearCurrentChat = () => {
+  vscode?.postMessage({
+    type: 'clear-chat',
+    mode: selectedMode.value
+  });
 };
 
 const onMessage = (ev: MessageEvent) => {
   const data = ev.data;
+  if (data?.type === 'load-messages-result' && Array.isArray(data.messages)) {
+  messages.value = data.messages;
+  return;
+  }
+  if (data?.type === 'history' && Array.isArray(data.messages)) {
+  messages.value = data.messages.map((m: any) => ({
+    id: `db-${m.id}`,
+    role: m.role,
+    text: m.content,
+    mode: m.mode,
+    ts: m.created_at ? new Date(m.created_at).getTime() : Date.now()
+  }));
+  }
   if (data?.type === 'chat-receive' && data.message) {
     if (thinking.value && lastThinkingId) {
       const idx = messages.value.findIndex(m => m.id === lastThinkingId);
@@ -146,7 +180,7 @@ function formatText(m: ChatMessage): string {
     </div>
     <div class="chat-composer">
       <div class="toolbar-row">
-        <button class="clear-btn" @click="() => { messages = [{ id: 'm1', role: 'assistant', text: 'Chat cleared.', ts: Date.now() }] }">Clear Chat</button>
+        <button class="clear-btn" @click="clearCurrentChat">Clear Chat</button>
         <div class="settings-wrapper">
           <button class="settings-btn" @click="showSettings = !showSettings" aria-label="Settings">⚙</button>
           <div v-if="showSettings" class="settings-panel">
