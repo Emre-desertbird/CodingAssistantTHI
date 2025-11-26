@@ -11,8 +11,6 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   // Register a second sidebar view for chat-only UI (separate, draggable/minimizable)
-  // (Removed chat-only second view; chat now lives as a tab inside the single assistant view.)
-
   // Toolbar commands
   context.subscriptions.push(
     vscode.commands.registerCommand('codingassistant.run', () => {
