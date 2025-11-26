@@ -108,7 +108,7 @@ function escapeHtml(s: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+    .replace(/'/g, '&apos;');
 }
 
 // Insert soft hyphens into very long words to allow line breaks with '-'
