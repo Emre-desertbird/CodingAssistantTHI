@@ -75,12 +75,33 @@ class AssistantViewProvider {
         // Expose this webview so commands can post messages to it
         (0, extension_1.setAssistantWebviewRef)(webview);
         webview.onDidReceiveMessage(async (msg) => {
-            if (msg?.type !== 'chat-send')
+            if (!msg || !msg.type)
+                return;
+            // Handle mode changes from webview
+            if (msg.type === 'mode-action') {
+                const newMode = msg.mode;
+                const action = msg.action;
+                // Call mode handler (add your logic in modeHandlers.ts)
+                const { handleModeSwitch } = await Promise.resolve().then(() => __importStar(require('./modeHandlers')));
+                await handleModeSwitch(newMode, this.ctx);
+                console.log(`[Mode Action] action=${action}, mode=${newMode}`);
+                vscode.window.showInformationMessage(`Switched to ${newMode} mode`);
+                // Send response back to webview
+                webview.postMessage({
+                    type: 'mode-result',
+                    ok: true,
+                    action,
+                    mode: newMode,
+                    result: { message: `Mode switched to ${newMode}` },
+                });
+                return;
+            }
+            if (msg.type !== 'chat-send')
                 return;
             const userText = msg.message?.text ?? '';
             if (!userText.trim())
                 return;
-            // Read URL from settings (or hardcode during dev)
+            // Get backend URL from settings
             const cfg = vscode.workspace.getConfiguration();
             const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
             try {
@@ -89,7 +110,7 @@ class AssistantViewProvider {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ message: userText }),
                 });
-                // Parse JSON leniently; treat unknown shape safely
+                // Parse response safely
                 const data = await res.json().catch(() => ({}));
                 const replyText = (typeof data?.response === 'string' && data.response) ||
                     (typeof data?.reply === 'string' && data.reply) ||

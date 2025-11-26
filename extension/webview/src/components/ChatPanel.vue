@@ -67,6 +67,22 @@ const onComposerKeydown = (ev: KeyboardEvent) => {
   }
 };
 
+// Called when user selects a mode. Notifies host (view.ts) to run mode logic.
+const onModeSelect = (newMode: string) => {
+  selectedMode.value = newMode;
+  showModeMenu.value = false;
+
+  // Example: notify extension host when mode changes
+  vscode?.postMessage({
+    type: 'mode-action',
+    action: 'switch-mode',
+    mode: newMode,
+    payload: { timestamp: Date.now() },
+  });
+
+  // TODO: Add UI feedback here if needed
+};
+
 const onMessage = (ev: MessageEvent) => {
   const data = ev.data;
   if (data?.type === 'chat-receive' && data.message) {
@@ -157,7 +173,7 @@ function formatText(m: ChatMessage): string {
           <div class="mode-select">
             <button class="mode-btn" @click="showModeMenu = !showModeMenu">{{ selectedMode }}</button>
             <div v-if="showModeMenu" class="mode-menu">
-              <div v-for="m in modes" :key="m" class="mode-item" :class="{active: selectedMode===m}" @click="selectedMode = m; showModeMenu=false">{{ m }}</div>
+              <div v-for="m in modes" :key="m" class="mode-item" :class="{active: selectedMode===m}" @click="onModeSelect(m)">{{ m }}</div>
             </div>
           </div>
           <button class="send-btn" @click="sendChat" aria-label="Send message">↵</button>
