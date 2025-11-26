@@ -54,7 +54,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
   // Read URL from settings (or hardcode during dev)
       const cfg = vscode.workspace.getConfiguration();
-      const url = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
+      const url = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000/chat');
 
       try {
         const res = await fetch(url, {
@@ -66,6 +66,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // Parse JSON leniently; treat unknown shape safely
       const data: any = await res.json().catch(() => ({}));
       const replyText: string =
+        // MCP response structure: data.content.response
+        (typeof data?.content?.response === 'string' && data.content.response) ||
+        // Fallback alte Struktur
         (typeof data?.response === 'string' && data.response) ||
         (typeof data?.reply === 'string' && data.reply) ||
         (typeof data?.text === 'string' && data.text) ||

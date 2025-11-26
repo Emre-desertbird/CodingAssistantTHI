@@ -1,78 +1,108 @@
-import os, re, requests
-from flask import Flask, jsonify, request
+import os
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
+from mcp_client import MCPClient
+import uvicorn
 
-# ------------------------------------------------------------
-# Flask Backend for Groq API Integration
-# ------------------------------------------------------------
-# This service accepts POST requests at /groq and forwards them
-# to the Groq API for chat completions. It expects a JSON body:
-# {
-#   "message": "user text"
-# }
-# The response will be a JSON object:
-# {
-#   "response": "assistant reply"
-# }
-# ------------------------------------------------------------
-
-# Load environment variables from password.env
 load_dotenv("password.env")
 
-app = Flask(__name__)
+def create_app():
+    """Application factory for FastAPI app."""
+    app = FastAPI()
 
-# Environment variables
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
+    # Initialize MCP Client
+    mcp_client = MCPClient()
 
-@app.route("/groq", methods=["POST"])
-def groq_demo():
-    """
-    Handle POST requests to /groq.
-    Sends the user message to the Groq API and returns the model response.
-    """
-    try:
-        # Extract user message from request body
-        body = request.get_json(force=True)
+    # ---------------------------------------------------------
+    # User-facing endpoints
+    # ---------------------------------------------------------
+
+    @app.post("/chat")
+    async def chat_endpoint(request: Request):
+        """
+        Main chat endpoint.
+        Passes messages through the MCP client.
+        """
+        body = await request.json()
         user_message = body.get("message", "").strip()
 
         if not user_message:
-            return jsonify({"error": "Missing 'message' field"}), 400
+            raise HTTPException(status_code=400, detail="Missing 'message' field")
 
-        # Prepare Groq API request
-        headers = {
-            "Authorization": f"Bearer {GROQ_API_KEY}",
-            "Content-Type": "application/json"
+        try:
+            result = mcp_client.send_chat_request(user_message)
+            return result
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.post("/suggestion")
+    async def suggestion_endpoint(request: Request):
+        """
+        Code suggestion endpoint.
+        Passes code, context, and task to MCP.
+        """
+        body = await request.json()
+
+        code = body.get("code", "").strip()
+        context = body.get("context")
+        task = body.get("task", "improve").strip()
+
+        if not code:
+            raise HTTPException(status_code=400, detail="Missing 'code' field")
+
+        try:
+            result = mcp_client.send_suggestion_request(
+                code=code,
+                context=context,
+                task=task
+            )
+            return result
+
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+    
+    @app.get("/tools")
+    async def list_tools():
+        """List all available tools through MCP."""
+        return {"tools": mcp_client.get_available_tools()}
+
+    @app.post("/tools/{tool_name}")
+    async def execute_tool(tool_name: str, request: Request):
+        """Execute a specific tool through MCP."""
+        try:
+            body = await request.json()
+            result = mcp_client.execute_tool(tool_name, body)
+            return result
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/health")
+    async def health_check():
+        """Health check endpoint."""
+        return {
+            "status": "healthy",
+            "service": "mcp-host-application",
+            "version": "2.0.0",
+            "architecture": "MCP",
         }
-        data = {
-            "model": "qwen/qwen3-32b",
-            "messages": [{"role": "user", "content": user_message}]
-        }
 
-        # Send request to Groq API
-        response = requests.post(GROQ_URL, headers=headers, json=data)
+    return app
 
-        # Handle HTTP errors from Groq
-        if response.status_code != 200:
-            return jsonify({"error": response.text}), response.status_code
 
-        result = response.json()
-
-        # Extract assistant response safely
-        if "choices" not in result or not result["choices"]:
-            return jsonify({"error": "Unexpected response format"}), 500
-
-        content = result["choices"][0]["message"]["content"]
-        # Remove internal <think> tags if present
-        content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
-
-        return jsonify({"response": content})
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
+app = create_app()
 
 if __name__ == "__main__":
-    # Run on all network interfaces for local and LAN access
-    app.run(host="0.0.0.0", port=3000, debug=True)
+    uvicorn.run("app:app", host="0.0.0.0", port=3000, reload=True)
