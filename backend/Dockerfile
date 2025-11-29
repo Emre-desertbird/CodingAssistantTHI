@@ -27,5 +27,5 @@ COPY . .
 # Expose port 3000
 EXPOSE 3000
 
-# Set the default command to run your Flask app
+# Run the Flask app
 CMD ["python", "app.py"]

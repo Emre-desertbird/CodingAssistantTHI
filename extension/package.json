@@ -3,7 +3,7 @@
   "displayName": "THI Coding Assistant",
   "version": "0.0.1",
   "publisher": "PROJECT.3",
-  "engines": { "vscode": "^1.90.0" },
+  "engines": { "vscode": "^1.93.0" },
   "main": "./dist/extension.js",
   "activationEvents": [
 

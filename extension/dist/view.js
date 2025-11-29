@@ -74,6 +74,82 @@ class AssistantViewProvider {
     `;
         // Expose this webview so commands can post messages to it
         (0, extension_1.setAssistantWebviewRef)(webview);
+        webview.onDidReceiveMessage(async (msg) => {
+            // Read URL from settings (or hardcode during dev)
+            const cfg = vscode.workspace.getConfiguration();
+            const baseUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30080');
+            // Handle fetch-models request
+            if (msg?.type === 'fetch-models') {
+                try {
+                    const modelsUrl = baseUrl.replace(/\/chat$|\/groq$/, '') + '/models';
+                    const res = await fetch(modelsUrl);
+                    const data = await res.json().catch(() => ({}));
+                    webview.postMessage({
+                        type: 'models-loaded',
+                        models: data.models || [],
+                        source: data.source || 'unknown',
+                        default: data.default || '',
+                        warning: data.warning || null
+                    });
+                }
+                catch (e) {
+                    webview.postMessage({
+                        type: 'models-loaded',
+                        models: [],
+                        source: 'error',
+                        default: '',
+                        warning: `Failed to load models: ${e?.message || String(e)}`
+                    });
+                }
+                return;
+            }
+            if (msg?.type !== 'chat-send')
+                return;
+            const userText = msg.message?.text ?? '';
+            const selectedModel = msg.model ?? '';
+            if (!userText.trim())
+                return;
+            // Use /chat endpoint for Ollama with Groq fallback
+            const chatUrl = baseUrl.replace(/\/groq$/, '') + '/chat';
+            try {
+                const res = await fetch(chatUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: userText, model: selectedModel }),
+                });
+                // Parse JSON leniently; treat unknown shape safely
+                const data = await res.json().catch(() => ({}));
+                const replyText = (typeof data?.response === 'string' && data.response) ||
+                    (typeof data?.reply === 'string' && data.reply) ||
+                    (typeof data?.text === 'string' && data.text) ||
+                    (typeof data?.error === 'string' && data.error) ||
+                    (await res.text().catch(() => '')) ||
+                    '(No response)';
+                // Add source info to the response
+                const source = data?.source || 'unknown';
+                const modelUsed = data?.model || selectedModel;
+                webview.postMessage({
+                    type: 'chat-receive',
+                    message: {
+                        id: `a-${Date.now()}`,
+                        role: res.ok ? 'assistant' : 'system',
+                        text: res.ok ? `[${source}/${modelUsed}]\n${replyText}` : `Backend error (${res.status}): ${replyText}`,
+                        ts: Date.now(),
+                    },
+                });
+            }
+            catch (e) {
+                webview.postMessage({
+                    type: 'chat-receive',
+                    message: {
+                        id: `s-${Date.now()}`,
+                        role: 'system',
+                        text: `Request failed: ${e?.message || String(e)}`,
+                        ts: Date.now(),
+                    },
+                });
+            }
+        });
         view.onDidDispose(() => (0, extension_1.setAssistantWebviewRef)(undefined));
     }
 }
@@ -82,6 +158,4 @@ exports.AssistantViewProvider = AssistantViewProvider;
 function setAssistantWebview(wv) {
     (0, extension_1.setAssistantWebviewRef)(wv);
 }
-// Chat-only view provider (separate sidebar view)
-// ChatViewProvider removed; chat now rendered as a tab inside AssistantViewProvider's bundle.
 //# sourceMappingURL=view.js.map

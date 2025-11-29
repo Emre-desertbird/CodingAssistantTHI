@@ -8,10 +8,23 @@ interface ChatMessage {
   ts?: number;
 }
 
+interface ModelInfo {
+  name: string;
+  size?: number;
+  parameter_size?: string;
+  family?: string;
+}
+
 const vscode = inject<any>('vscode');
 const messages = ref<ChatMessage[]>([
-  { id: 'm1', role: 'assistant', text: 'Welcome — this is your chat view.', ts: Date.now() }
+  { id: 'm1', role: 'assistant', text: 'Welcome — select a model and start chatting!', ts: Date.now() }
 ]);
+
+// Model selection
+const models = ref<ModelInfo[]>([]);
+const selectedModel = ref<string>('');
+const modelsLoading = ref(true);
+const modelsSource = ref<string>('');
 
 const chatWindowRef = ref<HTMLDivElement | null>(null);
 
@@ -26,7 +39,11 @@ const adjustComposerHeight = () => {
 };
 
 watch(messageText, () => nextTick(() => adjustComposerHeight()));
-onMounted(() => nextTick(() => adjustComposerHeight()));
+onMounted(() => {
+  nextTick(() => adjustComposerHeight());
+  // Request models from backend
+  vscode?.postMessage({ type: 'fetch-models' });
+});
 
 // Auto-scroll to bottom when messages change
 watch(messages, () => {
@@ -39,11 +56,20 @@ watch(messages, () => {
 const sendChat = () => {
   const text = messageText.value && messageText.value.trim();
   if (!text) return;
+  if (!selectedModel.value) {
+    messages.value.push({
+      id: `s-${Date.now()}`,
+      role: 'system',
+      text: 'Please select a model first.',
+      ts: Date.now()
+    });
+    return;
+  }
   // Capture user text before constructing the message object
   const userText = text;
   const msg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: userText, ts: Date.now() };
   messages.value.push(msg);
-  vscode?.postMessage({ type: 'chat-send', message: msg });
+  vscode?.postMessage({ type: 'chat-send', message: msg, model: selectedModel.value });
   messageText.value = '';
 };
 
@@ -54,10 +80,34 @@ const onComposerKeydown = (ev: KeyboardEvent) => {
   }
 };
 
+const refreshModels = () => {
+  modelsLoading.value = true;
+  vscode?.postMessage({ type: 'fetch-models' });
+};
+
 const onMessage = (ev: MessageEvent) => {
   const data = ev.data;
   if (data?.type === 'chat-receive' && data.message) {
-    messages.value.push(data.message); // expects message.text
+    messages.value.push(data.message);
+  }
+  if (data?.type === 'models-loaded') {
+    models.value = data.models || [];
+    modelsSource.value = data.source || 'unknown';
+    modelsLoading.value = false;
+    // Set default model if available
+    if (data.default && !selectedModel.value) {
+      selectedModel.value = data.default;
+    } else if (models.value.length > 0 && !selectedModel.value) {
+      selectedModel.value = models.value[0].name;
+    }
+    if (data.warning) {
+      messages.value.push({
+        id: `s-${Date.now()}`,
+        role: 'system',
+        text: `⚠️ ${data.warning}`,
+        ts: Date.now()
+      });
+    }
   }
 };
 onMounted(() => window.addEventListener('message', onMessage));
@@ -76,11 +126,31 @@ function escapeHtml(s: string): string {
 function formatText(m: ChatMessage): string {
   return escapeHtml(m.text).replace(/\n/g, '<br>');
 }
+
+function formatModelSize(size?: number): string {
+  if (!size) return '';
+  const gb = size / (1024 * 1024 * 1024);
+  return `${gb.toFixed(1)}GB`;
+}
 </script>
 
 <template>
   <div class="chat-card card" style="height:100%; padding:8px; box-sizing:border-box; display:flex; flex-direction:column;">
-    <div class="chat-header"><div class="header-title">Chat</div></div>
+    <div class="chat-header">
+      <div class="header-title">Chat</div>
+      <div class="model-selector">
+        <select v-model="selectedModel" :disabled="modelsLoading" class="model-dropdown">
+          <option value="" disabled>{{ modelsLoading ? 'Loading models...' : 'Select a model' }}</option>
+          <option v-for="m in models" :key="m.name" :value="m.name">
+            {{ m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
+          </option>
+        </select>
+        <button @click="refreshModels" class="refresh-btn" :disabled="modelsLoading" title="Refresh models">🔄</button>
+      </div>
+      <div class="source-indicator" v-if="modelsSource">
+        <span :class="['source-badge', modelsSource]">{{ modelsSource }}</span>
+      </div>
+    </div>
   <div ref="chatWindowRef" class="chat-window" style="flex:1 1 auto; overflow:auto; padding:10px; display:flex; flex-direction:column; gap:8px; min-height:0">
       <div v-for="m in messages" :key="m.id" class="chat-message" :class="m.role">
         <div class="bubble">
@@ -110,6 +180,40 @@ function formatText(m: ChatMessage): string {
 </template>
 
 <style scoped>
+.chat-header { display:flex; align-items:center; gap:10px; padding:8px 4px; flex-wrap:wrap; }
+.header-title { font-weight:600; font-size:14px; }
+.model-selector { display:flex; align-items:center; gap:6px; flex:1; }
+.model-dropdown { 
+  flex:1; 
+  padding:6px 10px; 
+  border-radius:6px; 
+  border:1px solid rgba(255,255,255,0.15); 
+  background:var(--vscode-dropdown-background, #3c3c3c); 
+  color:var(--vscode-dropdown-foreground, #fff); 
+  font-size:12px;
+  cursor:pointer;
+}
+.model-dropdown:disabled { opacity:0.6; cursor:not-allowed; }
+.refresh-btn { 
+  padding:4px 8px; 
+  border-radius:4px; 
+  border:none; 
+  background:var(--vscode-button-secondaryBackground, #3a3d41); 
+  cursor:pointer; 
+  font-size:12px;
+}
+.refresh-btn:hover { background:var(--vscode-button-secondaryHoverBackground, #45494e); }
+.refresh-btn:disabled { opacity:0.5; cursor:not-allowed; }
+.source-indicator { font-size:11px; }
+.source-badge { 
+  padding:2px 8px; 
+  border-radius:10px; 
+  font-weight:500; 
+  text-transform:uppercase;
+  font-size:10px;
+}
+.source-badge.ollama { background:rgba(100,255,140,0.2); color:#6cff9d; }
+.source-badge.groq { background:rgba(255,166,64,0.2); color:#ffa640; }
 .bubble { max-width:100%; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.04); display:flex; flex-direction:column; gap:4px; }
 .chat-message.user .bubble { background:linear-gradient(135deg, rgba(0,128,255,0.25), rgba(0,128,255,0.15)); align-self:flex-end; }
 .chat-message.assistant .bubble { background:linear-gradient(135deg, rgba(100,255,140,0.20), rgba(100,255,160,0.10)); }
