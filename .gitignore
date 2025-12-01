@@ -67,4 +67,5 @@ extension/media/rightview.html
 
 
 # Python virtual environments (ignore in all folders)
-*venv/
+venv/
+.venv/
