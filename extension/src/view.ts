@@ -84,7 +84,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       const url = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
 
       try {
-        const res = await fetch(chatUrl, {
+        const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: userText, model: selectedModel }),

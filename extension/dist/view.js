@@ -99,6 +99,7 @@ class AssistantViewProvider {
             if (msg.type !== 'chat-send')
                 return;
             const userText = msg.message?.text ?? '';
+            const selectedModel = msg.model ?? '';
             if (!userText.trim())
                 return;
             // Get backend URL from settings
@@ -108,7 +109,7 @@ class AssistantViewProvider {
                 const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: userText }),
+                    body: JSON.stringify({ message: userText, model: selectedModel }),
                 });
                 // Parse response safely
                 const data = await res.json().catch(() => ({}));
@@ -118,12 +119,15 @@ class AssistantViewProvider {
                     (typeof data?.error === 'string' && data.error) ||
                     (await res.text().catch(() => '')) ||
                     '(No response)';
+                // Add source info to the response
+                const source = data?.source || 'unknown';
+                const modelUsed = data?.model || selectedModel;
                 webview.postMessage({
                     type: 'chat-receive',
                     message: {
                         id: `a-${Date.now()}`,
                         role: res.ok ? 'assistant' : 'system',
-                        text: res.ok ? replyText : `Backend error (${res.status}): ${replyText}`,
+                        text: res.ok ? `[${source}/${modelUsed}]\n${replyText}` : `Backend error (${res.status}): ${replyText}`,
                         ts: Date.now(),
                     },
                 });
