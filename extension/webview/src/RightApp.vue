@@ -1,10 +1,10 @@
 <template>
-  <div class="assistant col" style="height:100%; min-height:0; padding:8px">
-    <AssistantPanel />
+  <div class="assistant col" style="height:100%; min-height:0;">
+    <ChatPanel />
   </div>
-</template>
+  </template>
 
 <script lang="ts">
-import AssistantPanel from './components/AssistantPanel.vue';
-export default { components: { AssistantPanel } };
+import ChatPanel from './components/ChatPanel.vue';
+export default { components: { ChatPanel } };
 </script>
