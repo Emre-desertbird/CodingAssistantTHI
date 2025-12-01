@@ -9,9 +9,16 @@ interface ChatMessage {
   mode?: string;
 }
 
+interface ModelInfo {
+  name: string;
+  size?: number;
+  parameter_size?: string;
+  family?: string;
+}
+
 const vscode = inject<any>('vscode');
 const messages = ref<ChatMessage[]>([
-  { id: 'm1', role: 'assistant', text: 'Welcome — this is your chat view.', ts: Date.now() }
+  { id: 'm1', role: 'assistant', text: 'Welcome — select a model and start chatting!', ts: Date.now() }
 ]);
 const modes = ['get-suggestions','chat','code-summary'];
 const selectedMode = ref('chat');
@@ -21,6 +28,12 @@ const errorFinderEnabled = ref(true);
 const showSettings = ref(false);
 const thinking = ref(false);
 let lastThinkingId: string | null = null;
+
+// Model selection
+const models = ref<ModelInfo[]>([]);
+const selectedModel = ref<string>('');
+const modelsLoading = ref(true);
+const modelsSource = ref<string>('');
 
 const chatWindowRef = ref<HTMLDivElement | null>(null);
 
@@ -35,7 +48,11 @@ const adjustComposerHeight = () => {
 };
 
 watch(messageText, () => nextTick(() => adjustComposerHeight()));
-onMounted(() => nextTick(() => adjustComposerHeight()));
+onMounted(() => {
+  nextTick(() => adjustComposerHeight());
+  // Request models from backend
+  vscode?.postMessage({ type: 'fetch-models' });
+});
 
 // Auto-scroll to bottom when messages change
 watch(messages, () => {
@@ -48,6 +65,15 @@ watch(messages, () => {
 const sendChat = () => {
   const text = messageText.value && messageText.value.trim();
   if (!text) return;
+  if (!selectedModel.value) {
+    messages.value.push({
+      id: `s-${Date.now()}`,
+      role: 'system',
+      text: 'Please select a model first.',
+      ts: Date.now()
+    });
+    return;
+  }
   // Capture user text before constructing the message object
   const userText = text;
   const msg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: userText, ts: Date.now() };
@@ -123,6 +149,12 @@ function formatText(m: ChatMessage): string {
   const escaped = escapeHtml(m.text);
   const hyphenated = insertSoftHyphens(escaped);
   return hyphenated.replace(/\n/g, '<br>');
+}
+
+function formatModelSize(size?: number): string {
+  if (!size) return '';
+  const gb = size / (1024 * 1024 * 1024);
+  return `${gb.toFixed(1)}GB`;
 }
 </script>
 
