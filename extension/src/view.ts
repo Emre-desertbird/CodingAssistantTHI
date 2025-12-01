@@ -47,44 +47,41 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     // Expose this webview so commands can post messages to it
     setAssistantWebviewRef(webview);
     webview.onDidReceiveMessage(async (msg) => {
-      // Read URL from settings (or hardcode during dev)
-      const cfg = vscode.workspace.getConfiguration();
-      const baseUrl = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30080');
-      
-      // Handle fetch-models request
-      if (msg?.type === 'fetch-models') {
-        try {
-          const modelsUrl = baseUrl.replace(/\/chat$|\/groq$/, '') + '/models';
-          const res = await fetch(modelsUrl);
-          const data: any = await res.json().catch(() => ({}));
-          
-          webview.postMessage({
-            type: 'models-loaded',
-            models: data.models || [],
-            source: data.source || 'unknown',
-            default: data.default || '',
-            warning: data.warning || null
-          });
-        } catch (e: any) {
-          webview.postMessage({
-            type: 'models-loaded',
-            models: [],
-            source: 'error',
-            default: '',
-            warning: `Failed to load models: ${e?.message || String(e)}`
-          });
-        }
+      if (!msg || !msg.type) return;
+
+      // Handle mode changes from webview
+      if (msg.type === 'mode-action') {
+        const newMode = msg.mode as string;
+        const action = msg.action as string;
+        
+        // Call mode handler (add your logic in modeHandlers.ts)
+        const { handleModeSwitch } = await import('./modeHandlers');
+        await handleModeSwitch(newMode, this.ctx);
+        
+        console.log(`[Mode Action] action=${action}, mode=${newMode}`);
+        vscode.window.showInformationMessage(`Switched to ${newMode} mode`);
+
+        // Send response back to webview
+        webview.postMessage({
+          type: 'mode-result',
+          ok: true,
+          action,
+          mode: newMode,
+          result: { message: `Mode switched to ${newMode}` },
+        });
+
         return;
       }
 
-      if (msg?.type !== 'chat-send') return;
+      if (msg.type !== 'chat-send') return;
 
       const userText: string = msg.message?.text ?? '';
       const selectedModel: string = msg.model ?? '';
       if (!userText.trim()) return;
 
-      // Use /chat endpoint for Ollama with Groq fallback
-      const chatUrl = baseUrl.replace(/\/groq$/, '') + '/chat';
+      // Get backend URL from settings
+      const cfg = vscode.workspace.getConfiguration();
+      const url = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
 
       try {
         const res = await fetch(chatUrl, {
@@ -93,7 +90,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         body: JSON.stringify({ message: userText, model: selectedModel }),
       });
 
-      // Parse JSON leniently; treat unknown shape safely
+      // Parse response safely
       const data: any = await res.json().catch(() => ({}));
       const replyText: string =
         (typeof data?.response === 'string' && data.response) ||

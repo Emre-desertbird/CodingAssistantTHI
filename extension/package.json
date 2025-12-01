@@ -9,12 +9,7 @@
 
   ],
   "contributes": {
-    "commands": [
-      { "command": "codingassistant.run",      "title": "Run" },
-      { "command": "codingassistant.test",     "title": "Test" },
-      { "command": "codingassistant.chat",     "title": "Chat with AI" },
-      { "command": "codingassistant.applyAll", "title": "Apply All Suggestions" }
-    ],
+    
     "viewsContainers": {
       "activitybar": [ 
         { 
@@ -30,26 +25,7 @@
         { "id": "codingAssistant.view", "name": "Coding Assistant THI", "type": "webview", "icon": "resources/assistant-dark.svg" }
       ]
     },
-    "menus": {
-      "view/title": [
-        { "command": "codingassistant.run",      "when": "view == thi-coding-assistant", "group": "navigation@1" },
-        { "command": "codingassistant.test",     "when": "view == thi-coding-assistant", "group": "navigation@2" },
-        { "command": "codingassistant.chat",     "when": "view == thi-coding-assistant", "group": "navigation@3" },
-        { "command": "codingassistant.applyAll", "when": "view == thi-coding-assistant", "group": "navigation@4" }
-      ],
-      "editor/title": [
-        { "command": "codingassistant.run",      "group": "navigation@10" },
-        { "command": "codingassistant.test",     "group": "navigation@11" },
-        { "command": "codingassistant.chat",     "group": "navigation@12" },
-        { "command": "codingassistant.applyAll", "group": "navigation@13" }
-      ],
-      "commandCenter": [
-        { "command": "codingassistant.run",      "group": "1_navigation@10" },
-        { "command": "codingassistant.test",     "group": "1_navigation@11" },
-        { "command": "codingassistant.chat",     "group": "1_navigation@12" },
-        { "command": "codingassistant.applyAll", "group": "1_navigation@13" }
-      ]
-    }
+    "menus": {}
   },
   "scripts": {
     "prebuild": "npm install",
