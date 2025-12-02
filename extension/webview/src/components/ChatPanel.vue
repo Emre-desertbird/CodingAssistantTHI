@@ -132,17 +132,24 @@ const onMessage = (ev: MessageEvent) => {
     models.value = data.models || [];
     modelsSource.value = data.source || 'unknown';
     modelsLoading.value = false;
-    // Set default model if available
-    if (data.default && !selectedModel.value) {
-      selectedModel.value = data.default;
-    } else if (models.value.length > 0 && !selectedModel.value) {
+
+    // If backend provided no models, inject the offline fallback locally
+    if (!models.value.length) {
+      models.value = [{ name: 'qwen/qwen3-32b', parameter_size: '32B' }];
+    }
+
+    // Set default model if available, otherwise pick first available model
+    if (data.default) {
+      selectedModel.value = data.default;   // Always enforce fallback default
+    } else {
       selectedModel.value = models.value[0].name;
     }
+
     if (data.warning) {
       messages.value.push({
         id: `s-${Date.now()}`,
         role: 'system',
-        text: `⚠️ ${data.warning}`,
+        text: `${data.warning}`,
         ts: Date.now()
       });
     }

@@ -79,7 +79,7 @@ class AssistantViewProvider {
                 return;
             // Read URL from settings (or hardcode during dev)
             const cfg = vscode.workspace.getConfiguration();
-            const baseUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30080');
+            const baseUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://127.0.0.1:3000');
             // Handle fetch-models request
             if (msg?.type === 'fetch-models') {
                 try {
@@ -88,18 +88,22 @@ class AssistantViewProvider {
                     const data = await res.json().catch(() => ({}));
                     webview.postMessage({
                         type: 'models-loaded',
-                        models: data.models || [],
+                        //models: data.models || [],
                         source: data.source || 'unknown',
                         default: data.default || '',
                         warning: data.warning || null
                     });
                 }
                 catch (e) {
+                    // Provide a minimal client-side fallback model so UI always has at least one option
+                    const fallback = {
+                        name: 'qwen/qwen3-32b',
+                        parameter_size: '32B'
+                    };
                     webview.postMessage({
                         type: 'models-loaded',
-                        models: [],
-                        source: 'error',
-                        default: '',
+                        source: 'fallback',
+                        default: 'qwen/qwen3-32b',
                         warning: `Failed to load models: ${e?.message || String(e)}`
                     });
                 }
@@ -154,7 +158,7 @@ class AssistantViewProvider {
                     message: {
                         id: `a-${Date.now()}`,
                         role: res.ok ? 'assistant' : 'system',
-                        text: res.ok ? `[${source}/${modelUsed}]\n${replyText}` : `Backend error (${res.status}): ${replyText}`,
+                        text: res.ok ? replyText : `Backend error (${res.status}): ${replyText}`,
                         ts: Date.now(),
                     },
                 });
