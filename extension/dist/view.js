@@ -74,19 +74,18 @@ class AssistantViewProvider {
     `;
         // Expose this webview so commands can post messages to it
         (0, extension_1.setAssistantWebviewRef)(webview);
+        const suggestionStore = new Map();
         webview.onDidReceiveMessage(async (msg) => {
             if (!msg || !msg.type)
                 return;
-            // Handle mode changes from webview
+            // 1) Mode changes from UI
             if (msg.type === 'mode-action') {
                 const newMode = msg.mode;
                 const action = msg.action;
-                // Call mode handler (add your logic in modeHandlers.ts)
                 const { handleModeSwitch } = await Promise.resolve().then(() => __importStar(require('./modeHandlers')));
                 await handleModeSwitch(newMode, this.ctx);
                 console.log(`[Mode Action] action=${action}, mode=${newMode}`);
                 vscode.window.showInformationMessage(`Switched to ${newMode} mode`);
-                // Send response back to webview
                 webview.postMessage({
                     type: 'mode-result',
                     ok: true,
@@ -96,21 +95,103 @@ class AssistantViewProvider {
                 });
                 return;
             }
+            // 2) Apply suggestion: patch current file
+            if (msg.type === 'suggestion-apply') {
+                const suggestionId = msg.suggestionId;
+                if (!suggestionId)
+                    return;
+                const record = suggestionStore.get(suggestionId);
+                if (!record) {
+                    vscode.window.showErrorMessage('Suggestion not found (maybe view was reloaded).');
+                    return;
+                }
+                const editor = vscode.window.visibleTextEditors.find((ed) => ed.document.uri.toString() === record.documentUri) ?? vscode.window.activeTextEditor;
+                if (!editor || editor.document.uri.toString() !== record.documentUri) {
+                    vscode.window.showErrorMessage('Cannot apply suggestion: original file is not open.');
+                    return;
+                }
+                await editor.edit((editBuilder) => {
+                    editBuilder.replace(record.range, record.replacementCode);
+                });
+                suggestionStore.delete(suggestionId);
+                vscode.window.showInformationMessage('Suggestion applied.');
+                return;
+            }
+            // 3) Chat / suggestion / summary
             if (msg.type !== 'chat-send')
                 return;
             const userText = msg.message?.text ?? '';
-            if (!userText.trim())
+            const selectedModel = msg.model ?? '';
+            const mode = msg.mode ?? msg.message?.mode ?? 'chat';
+            const isSuggestionMode = mode === 'get-suggestions';
+            // Only block empty text for non-suggestion modes
+            if (!userText.trim() && !isSuggestionMode)
                 return;
-            // Get backend URL from settings
+            // For suggestion mode: capture selection from active editor
+            let selectionRange;
+            let selectionCode = '';
+            let documentUri = '';
+            if (isSuggestionMode) {
+                const editor = vscode.window.activeTextEditor;
+                if (!editor) {
+                    vscode.window.showErrorMessage('No active editor for Get Suggestion.');
+                    return;
+                }
+                const document = editor.document;
+                const sel = editor.selection;
+                selectionRange = sel;
+                selectionCode = document.getText(sel);
+                documentUri = document.uri.toString();
+                if (!selectionCode.trim()) {
+                    vscode.window.showErrorMessage('Please select the code to get a suggestion for.');
+                    return;
+                }
+            }
+            // Backend URL
             const cfg = vscode.workspace.getConfiguration();
             const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
             try {
+                // Build prompt for LLM
+                let promptForLLM = userText;
+                if (isSuggestionMode) {
+                    // Default internal prompt, no user prompt required
+                    promptForLLM =
+                        'You are a coding assistant. The user has selected a fragment of code. ' +
+                            'Improve this code while keeping the behavior the same. ' +
+                            'Make it more readable, idiomatic, and robust. ' +
+                            'Return ONLY the improved code, no explanations, no markdown.';
+                    if (userText.trim()) {
+                        // optional: if one day you allow user hints
+                        promptForLLM += '\n\nUser preference: ' + userText.trim();
+                    }
+                }
+                const payload = {
+                    message: promptForLLM,
+                    model: selectedModel,
+                    mode,
+                };
+                if (isSuggestionMode && selectionRange) {
+                    payload.context = {
+                        kind: 'suggestion',
+                        code: selectionCode,
+                        documentUri,
+                        selection: {
+                            start: {
+                                line: selectionRange.start.line,
+                                character: selectionRange.start.character,
+                            },
+                            end: {
+                                line: selectionRange.end.line,
+                                character: selectionRange.end.character,
+                            },
+                        },
+                    };
+                }
                 const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: userText }),
+                    body: JSON.stringify(payload),
                 });
-                // Parse response safely
                 const data = await res.json().catch(() => ({}));
                 const replyText = (typeof data?.response === 'string' && data.response) ||
                     (typeof data?.reply === 'string' && data.reply) ||
@@ -118,13 +199,30 @@ class AssistantViewProvider {
                     (typeof data?.error === 'string' && data.error) ||
                     (await res.text().catch(() => '')) ||
                     '(No response)';
+                const source = data?.source || 'unknown';
+                const modelUsed = data?.model || selectedModel;
+                let suggestionId;
+                if (isSuggestionMode && selectionRange && documentUri && res.ok) {
+                    suggestionId = `sg-${Date.now()}`;
+                    const suggestedCode = (typeof data?.suggestedCode === 'string' && data.suggestedCode) ||
+                        replyText; // fallback: treat reply as code
+                    suggestionStore.set(suggestionId, {
+                        documentUri,
+                        range: selectionRange,
+                        replacementCode: suggestedCode,
+                    });
+                }
                 webview.postMessage({
-                    type: 'chat-receive',
+                    type: isSuggestionMode ? 'suggestion-receive' : 'chat-receive',
                     message: {
                         id: `a-${Date.now()}`,
                         role: res.ok ? 'assistant' : 'system',
-                        text: res.ok ? replyText : `Backend error (${res.status}): ${replyText}`,
+                        text: isSuggestionMode
+                            ? replyText
+                            : `[${source}/${modelUsed}]\n${replyText}`,
                         ts: Date.now(),
+                        mode,
+                        suggestionId,
                     },
                 });
             }

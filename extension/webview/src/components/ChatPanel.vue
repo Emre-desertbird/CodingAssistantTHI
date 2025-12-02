@@ -7,6 +7,7 @@ interface ChatMessage {
   text: string;
   ts?: number;
   mode?: string;
+  suggestionId?: string;
 }
 
 const vscode = inject<any>('vscode');
@@ -46,19 +47,54 @@ watch(messages, () => {
 }, { deep: true });
 
 const sendChat = () => {
-  const text = messageText.value && messageText.value.trim();
-  if (!text) return;
-  // Capture user text before constructing the message object
-  const userText = text;
-  const msg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: userText, ts: Date.now() };
+  const raw = messageText.value ?? '';
+  const text = raw.trim();
+  const mode = selectedMode.value;
+
+  // Only require text for normal chat / summary
+  if (!text && mode !== 'get-suggestions') {
+    return;
+  }
+
+  // For get-suggestions with empty input: show a placeholder text in chat
+  const userText =
+    text ||
+    (mode === 'get-suggestions'
+      ? '[Get suggestion for the selected code]'
+      : '');
+
+  const msg: ChatMessage = {
+    id: `u-${Date.now()}`,
+    role: 'user',
+    text: userText,
+    ts: Date.now(),
+    mode,
+  };
+
   messages.value.push(msg);
-  const placeholder: ChatMessage = { id: `p-${Date.now()}`, role: 'assistant', text: 'Thinking...', ts: Date.now(), mode: selectedMode.value };
+
+  const placeholder: ChatMessage = {
+    id: `p-${Date.now()}`,
+    role: 'assistant',
+    text: 'Thinking...',
+    ts: Date.now(),
+    mode,
+  };
+
   messages.value.push(placeholder);
   lastThinkingId = placeholder.id;
   thinking.value = true;
-  vscode?.postMessage({ type: 'chat-send', message: { ...msg, mode: selectedMode.value } });
+
+  // IMPORTANT: no model here anymore
+  vscode?.postMessage({
+    type: 'chat-send',
+    mode,      // "chat" | "get-suggestions" | "code-summary"
+    message: msg,
+  });
+
   messageText.value = '';
 };
+
 
 const onComposerKeydown = (ev: KeyboardEvent) => {
   if (ev.key === 'Enter' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey) {
@@ -82,22 +118,49 @@ const onModeSelect = (newMode: string) => {
 
   // TODO: Add UI feedback here if needed
 };
+function applySuggestion(id: string) {
+  vscode?.postMessage({
+    type: 'suggestion-apply',
+    suggestionId: id,
+  });
+
+  // Remove suggestion actions but keep the text
+  messages.value = messages.value.map((m) =>
+    m.suggestionId === id ? { ...m, suggestionId: undefined } : m
+  );
+}
+
+function denySuggestion(id: string) {
+  messages.value = messages.value.map((m) =>
+    m.suggestionId === id ? { ...m, suggestionId: undefined } : m
+  );
+}
 
 const onMessage = (ev: MessageEvent) => {
   const data = ev.data;
-  if (data?.type === 'chat-receive' && data.message) {
+
+  if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
+    const incoming = data.message as ChatMessage;
+
     if (thinking.value && lastThinkingId) {
-      const idx = messages.value.findIndex(m => m.id === lastThinkingId);
+      const idx = messages.value.findIndex((m) => m.id === lastThinkingId);
       if (idx !== -1) {
-        messages.value[idx] = { ...messages.value[idx], text: data.message.text || messages.value[idx].text };
+        messages.value[idx] = {
+          ...messages.value[idx],
+          text: incoming.text || messages.value[idx].text,
+          mode: incoming.mode ?? messages.value[idx].mode,
+          suggestionId: incoming.suggestionId ?? messages.value[idx].suggestionId,
+        };
         thinking.value = false;
         lastThinkingId = null;
         return;
       }
     }
-    messages.value.push(data.message);
+
+    messages.value.push(incoming);
   }
 };
+
 onMounted(() => window.addEventListener('message', onMessage));
 onBeforeUnmount(() => window.removeEventListener('message', onMessage));
 
@@ -131,9 +194,25 @@ function formatText(m: ChatMessage): string {
     <div ref="chatWindowRef" class="chat-window">
       <div v-for="m in messages" :key="m.id" class="chat-row" :class="m.role">
         <!-- Assistant: bubble left, no icon -->
-        <div v-if="m.role==='assistant'" class="row-inner assistant">
-          <div class="bubble assistant"><div class="text" v-html="formatText(m)"></div></div>
-        </div>
+<div v-if="m.role==='assistant'" class="row-inner assistant">
+  <div class="bubble assistant">
+    <div class="text" v-html="formatText(m)"></div>
+
+    <!-- Extra controls for Get Suggestion results -->
+    <div
+      v-if="m.mode === 'get-suggestions' && m.suggestionId"
+      class="suggestion-actions"
+    >
+      <button class="suggestion-btn apply" @click="applySuggestion(m.suggestionId)">
+        Apply
+      </button>
+      <button class="suggestion-btn deny" @click="denySuggestion(m.suggestionId)">
+        Deny
+      </button>
+    </div>
+  </div>
+</div>
+
         <!-- User: bubble right, no avatar; small left gap for contrast -->
         <div v-else-if="m.role==='user'" class="row-inner right">
           <div class="bubble user"><div class="text" v-html="formatText(m)"></div></div>
