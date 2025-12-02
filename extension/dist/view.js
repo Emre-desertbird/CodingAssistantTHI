@@ -79,7 +79,7 @@ class AssistantViewProvider {
                 return;
             // Read URL from settings (or hardcode during dev)
             const cfg = vscode.workspace.getConfiguration();
-            const baseUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://127.0.0.1:3000');
+            const baseUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000');
             // Handle fetch-models request
             if (msg?.type === 'fetch-models') {
                 try {

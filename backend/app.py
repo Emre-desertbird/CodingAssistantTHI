@@ -163,7 +163,7 @@ def list_models():
             "source": "groq",
             "models": [{"name": DEFAULT_GROQ_MODEL, "size": None, "parameter_size": None, "family": "groq"}],
             "default": DEFAULT_GROQ_MODEL,
-            "warning": f"Ollama error: {str(e)}, using Groq fallback"
+            "warning": "Ollama unavailable, using Groq fallback"
         })
 
 
@@ -196,7 +196,8 @@ def chat():
             app.logger.warning(f"Ollama failed: {ollama_result['error']}, falling back to Groq")
 
         # Fallback to Groq
-        groq_result = call_groq(user_message, model if model else None)
+        fallback_model = DEFAULT_GROQ_MODEL
+        groq_result = call_groq(user_message, fallback_model)
         if groq_result["success"]:
             return jsonify({
                 "response": groq_result["response"],
