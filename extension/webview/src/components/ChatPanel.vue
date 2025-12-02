@@ -51,17 +51,13 @@ const sendChat = () => {
   const text = raw.trim();
   const mode = selectedMode.value;
 
-  // Only require text for normal chat / summary
-  if (!text && mode !== 'get-suggestions') {
-    return;
-  }
+  // For get-suggestions mode, we allow empty text
+  let userText = text || '';
 
-  // For get-suggestions with empty input: show a placeholder text in chat
-  const userText =
-    text ||
-    (mode === 'get-suggestions'
-      ? '[Get suggestion for the selected code]'
-      : '');
+  // For suggestion mode: add the "Getting suggestions..." message as user text
+  if (mode === 'get-suggestions') {
+    userText = 'Getting suggestions for the selected code...';
+  }
 
   const msg: ChatMessage = {
     id: `u-${Date.now()}`,
@@ -73,6 +69,7 @@ const sendChat = () => {
 
   messages.value.push(msg);
 
+  // Show "Thinking..." placeholder for all modes
   const placeholder: ChatMessage = {
     id: `p-${Date.now()}`,
     role: 'assistant',
@@ -85,11 +82,13 @@ const sendChat = () => {
   lastThinkingId = placeholder.id;
   thinking.value = true;
 
-  // IMPORTANT: no model here anymore
   vscode?.postMessage({
     type: 'chat-send',
-    mode,      // "chat" | "get-suggestions" | "code-summary"
-    message: msg,
+    mode,
+    message: {
+      ...msg,
+      text: text || '', // Send the actual user input (empty or instructions)
+    },
   });
 
   messageText.value = '';
@@ -184,8 +183,7 @@ function insertSoftHyphens(s: string, minLen = 16, chunk = 10): string {
 
 function formatText(m: ChatMessage): string {
   const escaped = escapeHtml(m.text);
-  const hyphenated = insertSoftHyphens(escaped);
-  return hyphenated.replace(/\n/g, '<br>');
+  return escaped.replace(/\n/g, '<br>');
 }
 </script>
 
@@ -246,7 +244,7 @@ function formatText(m: ChatMessage): string {
       </div>
       <div class="composer-wrapper">
         <div class="composer-input-row">
-          <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown" placeholder="Type your message... (Enter to send)" rows="1" class="composer-textarea"></textarea>
+          <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown" :placeholder="selectedMode === 'get-suggestions' ? 'Optional: add instructions for the suggestion (Enter to send)' : 'Type your message... (Enter to send)'" rows="1" class="composer-textarea"></textarea>
         </div>
         <div class="composer-controls-row">
           <div class="mode-select">

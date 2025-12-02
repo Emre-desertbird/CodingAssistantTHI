@@ -115,12 +115,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
       const userText: string = msg.message?.text ?? '';
       const selectedModel: string = msg.model ?? '';
-      const mode: string = msg.mode ?? msg.message?.mode ?? 'chat';
+      const mode: string = msg.message?.mode ?? 'chat';
 
       const isSuggestionMode = mode === 'get-suggestions';
-
-      // Only block empty text for non-suggestion modes
-      if (!userText.trim() && !isSuggestionMode) return;
 
       // For suggestion mode: capture selection from active editor
       let selectionRange: vscode.Range | undefined;
@@ -145,6 +142,12 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         }
       }
 
+      // Don't proceed if it's just showing selection without user text
+      // (This allows empty message for suggestion mode, but we'll handle it in the prompt)
+      if (!userText.trim() && !isSuggestionMode) {
+        return;
+      }
+
       // Backend URL
       const cfg = vscode.workspace.getConfiguration();
       const url = cfg.get<string>(
@@ -156,16 +159,17 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         // Build prompt for LLM
         let promptForLLM = userText;
 
-        if (isSuggestionMode) {
-          // Default internal prompt, no user prompt required
-          promptForLLM =
-            'You are a coding assistant. The user has selected a fragment of code. ' +
-            'Improve this code while keeping the behavior the same. ' +
-            'Make it more readable, idiomatic, and robust. ' +
-            'Return ONLY the improved code, no explanations, no markdown.';
+        if (isSuggestionMode && selectionRange) {
+          // If user provided a custom message, use it, otherwise use default
           if (userText.trim()) {
-            // optional: if one day you allow user hints
-            promptForLLM += '\n\nUser preference: ' + userText.trim();
+            promptForLLM = userText.trim();
+          } else {
+            promptForLLM = 
+              'You are a coding assistant. The user has selected a fragment of code. ' +
+              'Improve this code while keeping the behavior the same. ' +
+              'Make it more readable, idiomatic, and robust. ' +
+              'Return ONLY the improved code, no explanations, no markdown.\n\n' +
+              'Selected code:\n' + selectionCode;
           }
         }
 
