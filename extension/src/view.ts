@@ -49,6 +49,36 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
 
+      // Read URL from settings (or hardcode during dev)
+      const cfg = vscode.workspace.getConfiguration();
+      const baseUrl = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30080');
+      
+      // Handle fetch-models request
+      if (msg?.type === 'fetch-models') {
+        try {
+          const modelsUrl = baseUrl.replace(/\/chat$|\/groq$/, '') + '/models';
+          const res = await fetch(modelsUrl);
+          const data: any = await res.json().catch(() => ({}));
+          
+          webview.postMessage({
+            type: 'models-loaded',
+            models: data.models || [],
+            source: data.source || 'unknown',
+            default: data.default || '',
+            warning: data.warning || null
+          });
+        } catch (e: any) {
+          webview.postMessage({
+            type: 'models-loaded',
+            models: [],
+            source: 'error',
+            default: '',
+            warning: `Failed to load models: ${e?.message || String(e)}`
+          });
+        }
+        return;
+      }
+
       // Handle mode changes from webview
       if (msg.type === 'mode-action') {
         const newMode = msg.mode as string;
@@ -79,12 +109,11 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       const selectedModel: string = msg.model ?? '';
       if (!userText.trim()) return;
 
-      // Get backend URL from settings
-      const cfg = vscode.workspace.getConfiguration();
-      const url = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
+      // Use /chat endpoint for Ollama with Groq fallback
+      const chatUrl = baseUrl.replace(/\/groq$/, '') + '/chat';
 
       try {
-        const res = await fetch(url, {
+        const res = await fetch(chatUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: userText, model: selectedModel }),

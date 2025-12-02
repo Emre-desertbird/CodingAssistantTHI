@@ -109,6 +109,11 @@ const onModeSelect = (newMode: string) => {
   // TODO: Add UI feedback here if needed
 };
 
+const refreshModels = () => {
+  modelsLoading.value = true;
+  vscode?.postMessage({ type: 'fetch-models' });
+};
+
 const onMessage = (ev: MessageEvent) => {
   const data = ev.data;
   if (data?.type === 'chat-receive' && data.message) {
@@ -123,7 +128,27 @@ const onMessage = (ev: MessageEvent) => {
     }
     messages.value.push(data.message);
   }
+  if (data?.type === 'models-loaded') {
+    models.value = data.models || [];
+    modelsSource.value = data.source || 'unknown';
+    modelsLoading.value = false;
+    // Set default model if available
+    if (data.default && !selectedModel.value) {
+      selectedModel.value = data.default;
+    } else if (models.value.length > 0 && !selectedModel.value) {
+      selectedModel.value = models.value[0].name;
+    }
+    if (data.warning) {
+      messages.value.push({
+        id: `s-${Date.now()}`,
+        role: 'system',
+        text: `⚠️ ${data.warning}`,
+        ts: Date.now()
+      });
+    }
+  }
 };
+
 onMounted(() => window.addEventListener('message', onMessage));
 onBeforeUnmount(() => window.removeEventListener('message', onMessage));
 
@@ -160,6 +185,21 @@ function formatModelSize(size?: number): string {
 
 <template>
   <div class="chat-card card" lang="en" style="height:100%; box-sizing:border-box; display:flex; flex-direction:column;">
+    <div class="chat-header">
+      <div class="header-title">Chat</div>
+      <div class="model-selector">
+        <select v-model="selectedModel" :disabled="modelsLoading" class="model-dropdown">
+          <option value="" disabled>{{ modelsLoading ? 'Loading models...' : 'Select a model' }}</option>
+          <option v-for="m in models" :key="m.name" :value="m.name">
+            {{ m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
+          </option>
+        </select>
+        <button @click="refreshModels" class="refresh-btn" :disabled="modelsLoading" title="Refresh models">🔄</button>
+      </div>
+      <div class="source-indicator" v-if="modelsSource">
+        <span :class="['source-badge', modelsSource]">{{ modelsSource }}</span>
+      </div>
+    </div>
     <div ref="chatWindowRef" class="chat-window">
       <div v-for="m in messages" :key="m.id" class="chat-row" :class="m.role">
         <!-- Assistant: bubble left, no icon -->
@@ -217,8 +257,42 @@ function formatModelSize(size?: number): string {
   </template>
 
 <style scoped>
+.chat-header { display:flex; align-items:center; gap:10px; padding:8px 4px; flex-wrap:wrap; }
  .chat-card { display:flex; flex-direction:column; height:100%; margin:0 -8px; background:transparent; border:none; box-shadow:none; padding:0;}
  .chat-window { flex:1 1 auto; overflow:auto; padding:10px 0; display:flex; flex-direction:column; gap:10px; min-height:0 }
+.header-title { font-weight:600; font-size:14px; }
+.model-selector { display:flex; align-items:center; gap:6px; flex:1; }
+.model-dropdown { 
+  flex:1; 
+  padding:6px 10px; 
+  border-radius:6px; 
+  border:1px solid rgba(255,255,255,0.15); 
+  background:var(--vscode-dropdown-background, #3c3c3c); 
+  color:var(--vscode-dropdown-foreground, #fff); 
+  font-size:12px;
+  cursor:pointer;
+}
+.model-dropdown:disabled { opacity:0.6; cursor:not-allowed; }
+.refresh-btn { 
+  padding:4px 8px; 
+  border-radius:4px; 
+  border:none; 
+  background:var(--vscode-button-secondaryBackground, #3a3d41); 
+  cursor:pointer; 
+  font-size:12px;
+}
+.refresh-btn:hover { background:var(--vscode-button-secondaryHoverBackground, #45494e); }
+.refresh-btn:disabled { opacity:0.5; cursor:not-allowed; }
+.source-indicator { font-size:11px; }
+.source-badge { 
+  padding:2px 8px; 
+  border-radius:10px; 
+  font-weight:500; 
+  text-transform:uppercase;
+  font-size:10px;
+}
+.source-badge.ollama { background:rgba(100,255,140,0.2); color:#6cff9d; }
+.source-badge.groq { background:rgba(255,166,64,0.2); color:#ffa640; }
 
 .chat-row { display:flex; }
  .row-inner { display:flex; align-items:flex-end; gap:8px; width:100%; }
