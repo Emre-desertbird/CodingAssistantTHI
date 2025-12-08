@@ -58,7 +58,10 @@ const sendChat = () => {
   if (mode === 'get-suggestions') {
     userText = 'Getting suggestions for the selected code...';
   }
-
+  // For summary mode: add a friendly status text if user did not type anything
+  if (mode === 'code-summary' && !text) {
+    userText = 'Summarizing the selected code...';
+  }
   const msg: ChatMessage = {
     id: `u-${Date.now()}`,
     role: 'user',

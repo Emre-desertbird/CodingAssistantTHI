@@ -124,14 +124,17 @@ class AssistantViewProvider {
             const selectedModel = msg.model ?? '';
             const mode = msg.message?.mode ?? 'chat';
             const isSuggestionMode = mode === 'get-suggestions';
-            // For suggestion mode: capture selection from active editor
+            const isSummaryMode = mode === 'code-summary';
+            // For suggestion/summary modes: capture selection from active editor
             let selectionRange;
             let selectionCode = '';
             let documentUri = '';
-            if (isSuggestionMode) {
+            if (isSuggestionMode || isSummaryMode) {
                 const editor = vscode.window.activeTextEditor;
                 if (!editor) {
-                    vscode.window.showErrorMessage('No active editor for Get Suggestion.');
+                    vscode.window.showErrorMessage(isSuggestionMode
+                        ? 'No active editor for Get Suggestion.'
+                        : 'No active editor for Code Summary.');
                     return;
                 }
                 const document = editor.document;
@@ -140,9 +143,16 @@ class AssistantViewProvider {
                 selectionCode = document.getText(sel);
                 documentUri = document.uri.toString();
                 if (!selectionCode.trim()) {
-                    vscode.window.showErrorMessage('Please select the code to get a suggestion for.');
+                    vscode.window.showErrorMessage(isSuggestionMode
+                        ? 'Please select the code to get a suggestion for.'
+                        : 'Please select the code to summarize.');
                     return;
                 }
+            }
+            // Don't proceed if it's just showing selection without user text
+            // (We allow empty message for suggestion or summary, but not for normal chat)
+            if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
+                return;
             }
             // Don't proceed if it's just showing selection without user text
             // (This allows empty message for suggestion mode, but we'll handle it in the prompt)
@@ -174,20 +184,14 @@ class AssistantViewProvider {
                     model: selectedModel,
                     mode,
                 };
-                if (isSuggestionMode && selectionRange) {
+                if ((isSuggestionMode || isSummaryMode) && selectionRange) {
                     payload.context = {
-                        kind: 'suggestion',
+                        kind: isSuggestionMode ? 'suggestion' : 'summary',
                         code: selectionCode,
                         documentUri,
                         selection: {
-                            start: {
-                                line: selectionRange.start.line,
-                                character: selectionRange.start.character,
-                            },
-                            end: {
-                                line: selectionRange.end.line,
-                                character: selectionRange.end.character,
-                            },
+                            start: { line: selectionRange.start.line, character: selectionRange.start.character },
+                            end: { line: selectionRange.end.line, character: selectionRange.end.character },
                         },
                     };
                 }
