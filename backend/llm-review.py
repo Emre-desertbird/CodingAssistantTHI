@@ -1,5 +1,6 @@
 import sys
 import os
+import subprocess
 import requests
 from typing import List, Tuple
 
@@ -89,6 +90,4 @@ def main() -> int:
         return 0
 
 if __name__ == "__main__":
-    # Ensure subprocess is imported for git commands
-    import subprocess 
     sys.exit(main())
