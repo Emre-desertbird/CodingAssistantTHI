@@ -39,8 +39,8 @@ yarn-debug.log*
 # TypeScript build info
 *.tsbuildinfo
 
-# Extension packages
-*.vsix
+# Source maps
+*.map
 
 # Coverage
 coverage/
