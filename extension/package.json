@@ -1,7 +1,7 @@
 {
   "name": "thi-coding-assistant",
   "displayName": "THI Coding Assistant",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "PROJECT.3",
   "engines": { "vscode": "^1.93.0" },
   "main": "./dist/extension.js",
@@ -28,6 +28,7 @@
     "menus": {}
   },
   "scripts": {
+    "setup": "py -m pip install pre-commit && pre-commit install",
     "prebuild": "npm install",
     "vbuild": "cd webview && npm install && npm run build",
     "compile": "tsc -p .",
