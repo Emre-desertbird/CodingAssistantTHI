@@ -33,7 +33,7 @@
     "compile": "tsc -p .",
     "build": "npm run vbuild && npm run compile",
     "watch": "concurrently \"npm:watch-ext\" \"npm:watch-web\"",
-    "watch-ext": "tsc -p . -w",
+    "watch-ext": "tsc -p . -w",d
     "watch-web": "cd webview && npm run dev",
     "package": "vsce package"
   },
