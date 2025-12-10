@@ -25,6 +25,11 @@ const selectedMode = ref('chat');
 const showModeMenu = ref(false);
 const preCommitEnabled = ref(true);
 const errorFinderEnabled = ref(true);
+
+// Watch for pre-commit toggle changes and notify extension
+watch(preCommitEnabled, (newVal) => {
+  vscode?.postMessage({ type: 'toggle-precommit', enabled: newVal });
+});
 const showSettings = ref(false);
 const thinking = ref(false);
 let lastThinkingId: string | null = null;
