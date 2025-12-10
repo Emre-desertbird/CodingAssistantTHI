@@ -1,10 +1,11 @@
 import os, re, requests
 from flask import Flask, jsonify, request
 from dotenv import load_dotenv
+from chat_history import add_message, clear_history, get_history_for_context, format_history_for_llm, load_history
 
 # ------------------------------------------------------------
 # Flask Backend for Groq API Integration
-# ------------------------------------------------------------
+# -------- chat history supported --------
 # This service accepts POST requests at /groq and forwards them
 # to the Groq API for chat completions. It expects a JSON body:
 # {
@@ -14,6 +15,7 @@ from dotenv import load_dotenv
 # {
 #   "response": "assistant reply"
 # }
+# Chat history is persisted and included in LLM context.
 # ------------------------------------------------------------
 
 # Load environment variables from password.env
@@ -48,6 +50,27 @@ def groq_demo():
         if not user_message:
             return jsonify({"error": "Missing 'message' field"}), 400
 
+        # Add user message to history
+        add_message("user", user_message, mode)
+
+        # Build conversation context with history
+        history_messages = get_history_for_context(limit=10)
+        messages_for_llm = []
+        
+        # Include previous conversation context
+        history_context = format_history_for_llm(history_messages[:-1])  # Exclude the message we just added
+        if history_context:
+            messages_for_llm.append({
+                "role": "system",
+                "content": history_context
+            })
+        
+        # Add current user message
+        messages_for_llm.append({
+            "role": "user",
+            "content": user_message
+        })
+
         # Prepare Groq API request
         headers = {
             "Authorization": f"Bearer {GROQ_API_KEY}",
@@ -55,7 +78,7 @@ def groq_demo():
         }
         data = {
             "model": "qwen/qwen3-32b",
-            "messages": [{"role": "user", "content": user_message}]
+            "messages": messages_for_llm
         }
 
         # Send request to Groq API
@@ -75,10 +98,49 @@ def groq_demo():
         # Remove internal <think> tags if present
         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
 
+        # Add assistant response to history
+        add_message("assistant", content, mode)
+
         return jsonify({"response": content})
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@app.route("/history", methods=["GET"])
+def get_history():
+    """
+    Retrieve chat history.
+    Optional query parameter: limit (default: 50)
+    """
+    try:
+        limit = request.args.get("limit", 50, type=int)
+        history = load_history()
+        
+        # Return only the last 'limit' messages
+        return jsonify({
+            "success": True,
+            "history": history[-limit:] if history else [],
+            "total": len(history)
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/history", methods=["DELETE"])
+def clear_chat_history():
+    """
+    Clear all chat history.
+    """
+    try:
+        clear_history()
+        return jsonify({
+            "success": True,
+            "message": "Chat history cleared."
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 
 
 if __name__ == "__main__":

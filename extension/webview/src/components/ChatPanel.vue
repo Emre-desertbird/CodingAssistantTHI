@@ -46,6 +46,17 @@ watch(messages, () => {
   });
 }, { deep: true });
 
+// Load chat history from backend on mount
+onMounted(async () => {
+  try {
+    vscode?.postMessage({
+      type: 'load-history-request',
+    });
+  } catch (err) {
+    console.error('Failed to request history:', err);
+  }
+});
+
 const sendChat = () => {
   const raw = messageText.value ?? '';
   const text = raw.trim();
@@ -141,6 +152,14 @@ function denySuggestion(id: string) {
 const onMessage = (ev: MessageEvent) => {
   const data = ev.data;
 
+  // Handle history load response
+  if (data?.type === 'load-history-response' && Array.isArray(data.history)) {
+    if (data.history.length > 0) {
+      messages.value = data.history;
+    }
+    return;
+  }
+
   if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
     const incoming = data.message as ChatMessage;
 
@@ -162,6 +181,19 @@ const onMessage = (ev: MessageEvent) => {
     messages.value.push(incoming);
   }
 };
+
+const clearChat = () => {
+  // Request backend to clear history
+  vscode?.postMessage({
+    type: 'clear-history-request',
+  });
+  
+  // Clear UI
+  messages.value = [
+    { id: 'm1', role: 'assistant', text: 'Chat cleared. History has been deleted.', ts: Date.now() }
+  ];
+};
+
 
 onMounted(() => window.addEventListener('message', onMessage));
 onBeforeUnmount(() => window.removeEventListener('message', onMessage));
@@ -226,7 +258,7 @@ function formatText(m: ChatMessage): string {
     </div>
     <div class="chat-composer">
       <div class="toolbar-row">
-        <button class="clear-btn" @click="() => { messages = [{ id: 'm1', role: 'assistant', text: 'Chat cleared.', ts: Date.now() }] }">Clear Chat</button>
+        <button class="clear-btn" @click="clearChat">Clear Chat</button>
         <div class="settings-wrapper">
           <button class="settings-btn" @click="showSettings = !showSettings" aria-label="Settings">⚙</button>
           <div v-if="showSettings" class="settings-panel">

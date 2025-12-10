@@ -58,6 +58,54 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
 
+      // 0) Load chat history from backend
+      if (msg.type === 'load-history-request') {
+        try {
+          const cfg = vscode.workspace.getConfiguration();
+          const backendUrl = cfg.get<string>(
+            'thiCodingAssistant.backendUrl',
+            'http://localhost:3000'
+          );
+          const url = `${backendUrl}/history?limit=50`;
+
+          const res = await fetch(url);
+          const data: any = await res.json().catch(() => ({}));
+          const history = (data?.history || []) as any[];
+
+          webview.postMessage({
+            type: 'load-history-response',
+            history: history,
+          });
+        } catch (e) {
+          console.error('Failed to load history:', e);
+          webview.postMessage({
+            type: 'load-history-response',
+            history: [],
+          });
+        }
+        return;
+      }
+
+      // 0.5) Clear chat history
+      if (msg.type === 'clear-history-request') {
+        try {
+          const cfg = vscode.workspace.getConfiguration();
+          const backendUrl = cfg.get<string>(
+            'thiCodingAssistant.backendUrl',
+            'http://localhost:3000'
+          );
+          const url = `${backendUrl}/history`;
+
+          await fetch(url, { method: 'DELETE' });
+          
+          vscode.window.showInformationMessage('Chat history cleared.');
+        } catch (e) {
+          console.error('Failed to clear history:', e);
+          vscode.window.showErrorMessage('Failed to clear chat history.');
+        }
+        return;
+      }
+
       // 1) Mode changes from UI
       if (msg.type === 'mode-action') {
         const newMode = msg.mode as string;
@@ -222,9 +270,6 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           (await res.text().catch(() => '')) ||
           '(No response)';
 
-        const source = data?.source || 'unknown';
-        const modelUsed = data?.model || selectedModel;
-
         let suggestionId: string | undefined;
         if (isSuggestionMode && selectionRange && documentUri && res.ok) {
           suggestionId = `sg-${Date.now()}`;
@@ -244,9 +289,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           message: {
             id: `a-${Date.now()}`,
             role: res.ok ? 'assistant' : 'system',
-            text: isSuggestionMode
-              ? replyText
-              : `[${source}/${modelUsed}]\n${replyText}`,
+            text: replyText,
             ts: Date.now(),
             mode,
             suggestionId,

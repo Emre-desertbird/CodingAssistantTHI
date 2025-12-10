@@ -1,0 +1,58 @@
+[
+  {
+    "id": "user-1765367525065",
+    "role": "user",
+    "text": "What was my last message?",
+    "ts": 1765367525065,
+    "mode": "chat"
+  },
+  {
+    "id": "assistant-1765367526137",
+    "role": "assistant",
+    "text": "Your last message was **\"What was my last message?\"**, which is exactly what you're asking about right now. Let me know if you'd like further clarification! 😊",
+    "ts": 1765367526137,
+    "mode": "chat"
+  },
+  {
+    "id": "user-1765367650410",
+    "role": "user",
+    "text": "Hey",
+    "ts": 1765367650410,
+    "mode": "chat"
+  },
+  {
+    "id": "assistant-1765367651593",
+    "role": "assistant",
+    "text": "Hello! How can I assist you today? 😊",
+    "ts": 1765367651593,
+    "mode": "chat"
+  },
+  {
+    "id": "user-1765367685230",
+    "role": "user",
+    "text": "Hey",
+    "ts": 1765367685230,
+    "mode": "chat"
+  },
+  {
+    "id": "assistant-1765367686174",
+    "role": "assistant",
+    "text": "Hello again! How can I assist you today? 😊",
+    "ts": 1765367686174,
+    "mode": "chat"
+  },
+  {
+    "id": "user-1765367693828",
+    "role": "user",
+    "text": "Who are you again?",
+    "ts": 1765367693828,
+    "mode": "chat"
+  },
+  {
+    "id": "assistant-1765367695274",
+    "role": "assistant",
+    "text": "Hi! I'm **Qwen**, an AI assistant developed by Alibaba Cloud. I'm here to chat, answer questions, help with writing, coding, and much more. Think of me as your friendly helper! 😊 What would you like to explore or discuss?",
+    "ts": 1765367695274,
+    "mode": "chat"
+  }
+]
