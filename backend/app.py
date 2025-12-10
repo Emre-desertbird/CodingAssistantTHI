@@ -33,21 +33,15 @@ def groq_demo():
         body = request.get_json(force=True)
         user_message = body.get("message", "").strip()
         mode = body.get("mode", "chat")
-        
-        # For suggestion mode, extract code context
-        if mode == "get-suggestions" and "context" in body:
+
+        if (mode == "get-suggestions" or mode == "code-summary") and "context" in body:
             context = body["context"]
-            if context.get("kind") == "suggestion":
-                code = context.get("code", "")
-                # You can prepend the code to the message or handle it specially
-                if not user_message:
-                    user_message = f"Improve this code:\n{code}\nReturn only the improved code."
-                else:
-                    user_message = f"Code to improve:\n{code}\n\nUser instructions: {user_message}\n\nReturn only the improved code."
+            kind = context.get("kind")
+            code = context.get("code", "")
 
         if not user_message:
             return jsonify({"error": "Missing 'message' field"}), 400
-
+        
         # Prepare Groq API request
         headers = {
             "Authorization": f"Bearer {GROQ_API_KEY}",
@@ -76,7 +70,7 @@ def groq_demo():
         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
 
         return jsonify({"response": content})
-
+    
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
