@@ -35,6 +35,8 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.wireWebviewMessaging = wireWebviewMessaging;
 const vscode = __importStar(require("vscode"));
+const cp = __importStar(require("child_process"));
+const path = __importStar(require("path"));
 function wireWebviewMessaging(webview, ctx) {
     const onMsg = webview.onDidReceiveMessage(async (msg) => {
         switch (msg.type) {
@@ -64,11 +66,15 @@ function wireWebviewMessaging(webview, ctx) {
                         break;
                 }
                 break;
+            case 'toggle-precommit':
+                await togglePreCommitHook(msg.enabled, ctx);
+                webview.postMessage({ type: 'status', message: `Pre-commit ${msg.enabled ? 'enabled' : 'disabled'}` });
+                break;
         }
     }, undefined, ctx.subscriptions);
     return onMsg;
 }
-// Demo that “Apply All” could aggregate edits from your model:
+// Demo that "Apply All" could aggregate edits from your model:
 async function applyAllSampleEdit() {
     const editor = vscode.window.activeTextEditor;
     if (!editor)
@@ -78,5 +84,44 @@ async function applyAllSampleEdit() {
     edit.insert(uri, new vscode.Position(0, 0), '// [Assistant] Applied a fix\n');
     await vscode.workspace.applyEdit(edit);
     await editor.document.save();
+}
+// Toggle pre-commit hook on/off
+async function togglePreCommitHook(enabled, ctx) {
+    const workspaceFolders = vscode.workspace.workspaceFolders;
+    if (!workspaceFolders || workspaceFolders.length === 0) {
+        vscode.window.showErrorMessage('No workspace folder found');
+        return;
+    }
+    const rootPath = workspaceFolders[0].uri.fsPath;
+    const preCommitConfigPath = path.join(rootPath, '.pre-commit-config.yaml');
+    try {
+        if (enabled) {
+            // Install pre-commit hook
+            await execCommand('git config --local core.hooksPath .git/hooks', rootPath);
+            vscode.window.showInformationMessage('Pre-commit hook enabled');
+        }
+        else {
+            // Disable pre-commit hook by setting hooks path to /dev/null
+            await execCommand('git config --local core.hooksPath /dev/null', rootPath);
+            vscode.window.showInformationMessage('Pre-commit hook disabled');
+        }
+        // Store the state in workspace settings
+        ctx.workspaceState.update('precommit.enabled', enabled);
+    }
+    catch (error) {
+        vscode.window.showErrorMessage(`Failed to toggle pre-commit: ${error}`);
+    }
+}
+function execCommand(command, cwd) {
+    return new Promise((resolve, reject) => {
+        cp.exec(command, { cwd }, (error, stdout, stderr) => {
+            if (error) {
+                reject(stderr || error.message);
+            }
+            else {
+                resolve(stdout);
+            }
+        });
+    });
 }
 //# sourceMappingURL=bus.js.map
