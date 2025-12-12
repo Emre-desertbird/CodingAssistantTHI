@@ -192,29 +192,39 @@ class AssistantViewProvider {
             if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
                 return;
             }
-            // Don't proceed if it's just showing selection without user text
-            // (This allows empty message for suggestion mode, but we'll handle it in the prompt)
-            if (!userText.trim() && !isSuggestionMode) {
-                return;
-            }
             // Backend URL
             const cfg = vscode.workspace.getConfiguration();
             const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
             try {
                 // Build prompt for LLM
                 let promptForLLM = userText;
-                if (isSuggestionMode && selectionRange) {
-                    // If user provided a custom message, use it, otherwise use default
-                    if (userText.trim()) {
-                        promptForLLM = userText.trim();
+                if ((isSuggestionMode || isSummaryMode) && selectionRange) {
+                    if (isSuggestionMode) {
+                        // If user provided a custom message, use it, otherwise use default
+                        if (userText.trim()) {
+                            promptForLLM = userText.trim();
+                        }
+                        else {
+                            promptForLLM =
+                                'You are a coding assistant. The user has selected a fragment of code. ' +
+                                    'Improve this code while keeping the behavior the same. ' +
+                                    'Make it more readable, idiomatic, and robust. ' +
+                                    'Return ONLY the improved code, no explanations, no markdown.\n\n' +
+                                    'Selected code:\n' + selectionCode;
+                        }
                     }
-                    else {
-                        promptForLLM =
-                            'You are a coding assistant. The user has selected a fragment of code. ' +
-                                'Improve this code while keeping the behavior the same. ' +
-                                'Make it more readable, idiomatic, and robust. ' +
-                                'Return ONLY the improved code, no explanations, no markdown.\n\n' +
-                                'Selected code:\n' + selectionCode;
+                    else if (isSummaryMode) {
+                        // Code summary mode
+                        if (userText.trim()) {
+                            promptForLLM = userText.trim();
+                        }
+                        else {
+                            promptForLLM =
+                                'You are a coding assistant. The user has selected a fragment of code. ' +
+                                    'Provide a clear and concise summary of what this code does. ' +
+                                    'Explain the purpose, key logic, and any important details.\n\n' +
+                                    'Selected code:\n' + selectionCode;
+                        }
                     }
                 }
                 const payload = {
