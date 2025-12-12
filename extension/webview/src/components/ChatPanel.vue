@@ -7,18 +7,12 @@ interface ChatMessage {
   text: string;
   ts?: number;
   mode?: string;
-}
-
-interface ModelInfo {
-  name: string;
-  size?: number;
-  parameter_size?: string;
-  family?: string;
+  suggestionId?: string;
 }
 
 const vscode = inject<any>('vscode');
 const messages = ref<ChatMessage[]>([
-  { id: 'm1', role: 'assistant', text: 'Welcome — select a model and start chatting!', ts: Date.now() }
+  { id: 'm1', role: 'assistant', text: 'Welcome — this is your chat view.', ts: Date.now() }
 ]);
 const modes = ['get-suggestions','chat','code-summary'];
 const selectedMode = ref('chat');
@@ -28,12 +22,6 @@ const errorFinderEnabled = ref(true);
 const showSettings = ref(false);
 const thinking = ref(false);
 let lastThinkingId: string | null = null;
-
-// Model selection
-const models = ref<ModelInfo[]>([]);
-const selectedModel = ref<string>('');
-const modelsLoading = ref(true);
-const modelsSource = ref<string>('');
 
 const chatWindowRef = ref<HTMLDivElement | null>(null);
 
@@ -48,11 +36,7 @@ const adjustComposerHeight = () => {
 };
 
 watch(messageText, () => nextTick(() => adjustComposerHeight()));
-onMounted(() => {
-  nextTick(() => adjustComposerHeight());
-  // Request models from backend
-  vscode?.postMessage({ type: 'fetch-models' });
-});
+onMounted(() => nextTick(() => adjustComposerHeight()));
 
 // Auto-scroll to bottom when messages change
 watch(messages, () => {
@@ -63,28 +47,53 @@ watch(messages, () => {
 }, { deep: true });
 
 const sendChat = () => {
-  const text = messageText.value && messageText.value.trim();
-  if (!text) return;
-  if (!selectedModel.value) {
-    messages.value.push({
-      id: `s-${Date.now()}`,
-      role: 'system',
-      text: 'Please select a model first.',
-      ts: Date.now()
-    });
-    return;
+  const raw = messageText.value ?? '';
+  const text = raw.trim();
+  const mode = selectedMode.value;
+
+  // For get-suggestions mode, we allow empty text
+  let userText = text || '';
+
+  // For suggestion mode: add the "Getting suggestions..." message as user text
+  if (mode === 'get-suggestions') {
+    userText = 'Getting suggestions for the selected code...';
   }
-  // Capture user text before constructing the message object
-  const userText = text;
-  const msg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: userText, ts: Date.now() };
+
+  const msg: ChatMessage = {
+    id: `u-${Date.now()}`,
+    role: 'user',
+    text: userText,
+    ts: Date.now(),
+    mode,
+  };
+
   messages.value.push(msg);
-  const placeholder: ChatMessage = { id: `p-${Date.now()}`, role: 'assistant', text: 'Thinking...', ts: Date.now(), mode: selectedMode.value };
+
+  // Show "Thinking..." placeholder for all modes
+  const placeholder: ChatMessage = {
+    id: `p-${Date.now()}`,
+    role: 'assistant',
+    text: 'Thinking...',
+    ts: Date.now(),
+    mode,
+  };
+
   messages.value.push(placeholder);
   lastThinkingId = placeholder.id;
   thinking.value = true;
-  vscode?.postMessage({ type: 'chat-send', message: { ...msg, mode: selectedMode.value } });
+
+  vscode?.postMessage({
+    type: 'chat-send',
+    mode,
+    message: {
+      ...msg,
+      text: text || '', // Send the actual user input (empty or instructions)
+    },
+  });
+
   messageText.value = '';
 };
+
 
 const onComposerKeydown = (ev: KeyboardEvent) => {
   if (ev.key === 'Enter' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey) {
@@ -108,51 +117,46 @@ const onModeSelect = (newMode: string) => {
 
   // TODO: Add UI feedback here if needed
 };
+function applySuggestion(id: string) {
+  vscode?.postMessage({
+    type: 'suggestion-apply',
+    suggestionId: id,
+  });
 
-const refreshModels = () => {
-  modelsLoading.value = true;
-  vscode?.postMessage({ type: 'fetch-models' });
-};
+  // Remove suggestion actions but keep the text
+  messages.value = messages.value.map((m) =>
+    m.suggestionId === id ? { ...m, suggestionId: undefined } : m
+  );
+}
+
+function denySuggestion(id: string) {
+  messages.value = messages.value.map((m) =>
+    m.suggestionId === id ? { ...m, suggestionId: undefined } : m
+  );
+}
 
 const onMessage = (ev: MessageEvent) => {
   const data = ev.data;
-  if (data?.type === 'chat-receive' && data.message) {
+
+  if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
+    const incoming = data.message as ChatMessage;
+
     if (thinking.value && lastThinkingId) {
-      const idx = messages.value.findIndex(m => m.id === lastThinkingId);
+      const idx = messages.value.findIndex((m) => m.id === lastThinkingId);
       if (idx !== -1) {
-        messages.value[idx] = { ...messages.value[idx], text: data.message.text || messages.value[idx].text };
+        messages.value[idx] = {
+          ...messages.value[idx],
+          text: incoming.text || messages.value[idx].text,
+          mode: incoming.mode ?? messages.value[idx].mode,
+          suggestionId: incoming.suggestionId ?? messages.value[idx].suggestionId,
+        };
         thinking.value = false;
         lastThinkingId = null;
         return;
       }
     }
-    messages.value.push(data.message);
-  }
-  if (data?.type === 'models-loaded') {
-    models.value = data.models || [];
-    modelsSource.value = data.source || 'unknown';
-    modelsLoading.value = false;
 
-    // If backend provided no models, inject the offline fallback locally
-    if (!models.value.length) {
-      models.value = [{ name: 'qwen/qwen3-32b', parameter_size: '32B' }];
-    }
-
-    // Set default model if available, otherwise pick first available model
-    if (data.default) {
-      selectedModel.value = data.default;   // Always enforce fallback default
-    } else {
-      selectedModel.value = models.value[0].name;
-    }
-
-    if (data.warning) {
-      messages.value.push({
-        id: `s-${Date.now()}`,
-        role: 'system',
-        text: `${data.warning}`,
-        ts: Date.now()
-      });
-    }
+    messages.value.push(incoming);
   }
 };
 
@@ -179,40 +183,34 @@ function insertSoftHyphens(s: string, minLen = 16, chunk = 10): string {
 
 function formatText(m: ChatMessage): string {
   const escaped = escapeHtml(m.text);
-  const hyphenated = insertSoftHyphens(escaped);
-  return hyphenated.replace(/\n/g, '<br>');
-}
-
-function formatModelSize(size?: number): string {
-  if (!size) return '';
-  const gb = size / (1024 * 1024 * 1024);
-  return `${gb.toFixed(1)}GB`;
+  return escaped.replace(/\n/g, '<br>');
 }
 </script>
 
 <template>
   <div class="chat-card card" lang="en" style="height:100%; box-sizing:border-box; display:flex; flex-direction:column;">
-    <div class="chat-header">
-      <div class="header-title">Chat</div>
-      <div class="model-selector">
-        <select v-model="selectedModel" :disabled="modelsLoading" class="model-dropdown">
-          <option value="" disabled>{{ modelsLoading ? 'Loading models...' : 'Select a model' }}</option>
-          <option v-for="m in models" :key="m.name" :value="m.name">
-            {{ m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
-          </option>
-        </select>
-        <button @click="refreshModels" class="refresh-btn" :disabled="modelsLoading" title="Refresh models">🔄</button>
-      </div>
-      <div class="source-indicator" v-if="modelsSource">
-        <span :class="['source-badge', modelsSource]">{{ modelsSource }}</span>
-      </div>
-    </div>
     <div ref="chatWindowRef" class="chat-window">
       <div v-for="m in messages" :key="m.id" class="chat-row" :class="m.role">
         <!-- Assistant: bubble left, no icon -->
-        <div v-if="m.role==='assistant'" class="row-inner assistant">
-          <div class="bubble assistant"><div class="text" v-html="formatText(m)"></div></div>
-        </div>
+<div v-if="m.role==='assistant'" class="row-inner assistant">
+  <div class="bubble assistant">
+    <div class="text" v-html="formatText(m)"></div>
+
+    <!-- Extra controls for Get Suggestion results -->
+    <div
+      v-if="m.mode === 'get-suggestions' && m.suggestionId"
+      class="suggestion-actions"
+    >
+      <button class="suggestion-btn apply" @click="applySuggestion(m.suggestionId)">
+        Apply
+      </button>
+      <button class="suggestion-btn deny" @click="denySuggestion(m.suggestionId)">
+        Deny
+      </button>
+    </div>
+  </div>
+</div>
+
         <!-- User: bubble right, no avatar; small left gap for contrast -->
         <div v-else-if="m.role==='user'" class="row-inner right">
           <div class="bubble user"><div class="text" v-html="formatText(m)"></div></div>
@@ -246,7 +244,7 @@ function formatModelSize(size?: number): string {
       </div>
       <div class="composer-wrapper">
         <div class="composer-input-row">
-          <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown" placeholder="Type your message... (Enter to send)" rows="1" class="composer-textarea"></textarea>
+          <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown" :placeholder="selectedMode === 'get-suggestions' ? 'Optional: add instructions for the suggestion (Enter to send)' : 'Type your message... (Enter to send)'" rows="1" class="composer-textarea"></textarea>
         </div>
         <div class="composer-controls-row">
           <div class="mode-select">
@@ -264,42 +262,8 @@ function formatModelSize(size?: number): string {
   </template>
 
 <style scoped>
-.chat-header { display:flex; align-items:center; gap:10px; padding:8px 4px; flex-wrap:wrap; }
  .chat-card { display:flex; flex-direction:column; height:100%; margin:0 -8px; background:transparent; border:none; box-shadow:none; padding:0;}
  .chat-window { flex:1 1 auto; overflow:auto; padding:10px 0; display:flex; flex-direction:column; gap:10px; min-height:0 }
-.header-title { font-weight:600; font-size:14px; }
-.model-selector { display:flex; align-items:center; gap:6px; flex:1; }
-.model-dropdown { 
-  flex:1; 
-  padding:6px 10px; 
-  border-radius:6px; 
-  border:1px solid rgba(255,255,255,0.15); 
-  background:var(--vscode-dropdown-background, #3c3c3c); 
-  color:var(--vscode-dropdown-foreground, #fff); 
-  font-size:12px;
-  cursor:pointer;
-}
-.model-dropdown:disabled { opacity:0.6; cursor:not-allowed; }
-.refresh-btn { 
-  padding:4px 8px; 
-  border-radius:4px; 
-  border:none; 
-  background:var(--vscode-button-secondaryBackground, #3a3d41); 
-  cursor:pointer; 
-  font-size:12px;
-}
-.refresh-btn:hover { background:var(--vscode-button-secondaryHoverBackground, #45494e); }
-.refresh-btn:disabled { opacity:0.5; cursor:not-allowed; }
-.source-indicator { font-size:11px; }
-.source-badge { 
-  padding:2px 8px; 
-  border-radius:10px; 
-  font-weight:500; 
-  text-transform:uppercase;
-  font-size:10px;
-}
-.source-badge.ollama { background:rgba(100,255,140,0.2); color:#6cff9d; }
-.source-badge.groq { background:rgba(255,166,64,0.2); color:#ffa640; }
 
 .chat-row { display:flex; }
  .row-inner { display:flex; align-items:flex-end; gap:8px; width:100%; }

@@ -46,57 +46,29 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
     // Expose this webview so commands can post messages to it
     setAssistantWebviewRef(webview);
+        const suggestionStore = new Map<
+      string,
+      {
+        documentUri: string;
+        range: vscode.Range;
+        replacementCode: string;
+      }
+    >();
+
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
 
-      // Read URL from settings (or hardcode during dev)
-      const cfg = vscode.workspace.getConfiguration();
-      const baseUrl = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000');
-      
-      // Handle fetch-models request
-      if (msg?.type === 'fetch-models') {
-        try {
-          const modelsUrl = baseUrl.replace(/\/chat$|\/groq$/, '') + '/models';
-          const res = await fetch(modelsUrl);
-          const data: any = await res.json().catch(() => ({}));
-          
-          webview.postMessage({
-            type: 'models-loaded',
-            //models: data.models || [],
-            source: data.source || 'unknown',
-            default: data.default || '',
-            warning: data.warning || null
-          });
-        } catch (e: any) {
-          // Provide a minimal client-side fallback model so UI always has at least one option
-          const fallback = {
-            name: 'qwen/qwen3-32b',
-            parameter_size: '32B'
-          };
-
-          webview.postMessage({
-            type: 'models-loaded',
-            source: 'fallback',
-            default: 'qwen/qwen3-32b',
-            warning: `Failed to load models: ${e?.message || String(e)}`
-          });
-        }
-        return;
-      }
-
-      // Handle mode changes from webview
+      // 1) Mode changes from UI
       if (msg.type === 'mode-action') {
         const newMode = msg.mode as string;
         const action = msg.action as string;
-        
-        // Call mode handler (add your logic in modeHandlers.ts)
+
         const { handleModeSwitch } = await import('./modeHandlers');
         await handleModeSwitch(newMode, this.ctx);
-        
+
         console.log(`[Mode Action] action=${action}, mode=${newMode}`);
         vscode.window.showInformationMessage(`Switched to ${newMode} mode`);
 
-        // Send response back to webview
         webview.postMessage({
           type: 'mode-result',
           ok: true,
@@ -108,57 +80,181 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         return;
       }
 
+      // 2) Apply suggestion: patch current file
+      if (msg.type === 'suggestion-apply') {
+        const suggestionId = msg.suggestionId as string | undefined;
+        if (!suggestionId) return;
+
+        const record = suggestionStore.get(suggestionId);
+        if (!record) {
+          vscode.window.showErrorMessage('Suggestion not found (maybe view was reloaded).');
+          return;
+        }
+
+        const editor =
+          vscode.window.visibleTextEditors.find(
+            (ed) => ed.document.uri.toString() === record.documentUri
+          ) ?? vscode.window.activeTextEditor;
+
+        if (!editor || editor.document.uri.toString() !== record.documentUri) {
+          vscode.window.showErrorMessage('Cannot apply suggestion: original file is not open.');
+          return;
+        }
+
+        await editor.edit((editBuilder) => {
+          editBuilder.replace(record.range, record.replacementCode);
+        });
+
+        suggestionStore.delete(suggestionId);
+        vscode.window.showInformationMessage('Suggestion applied.');
+        return;
+      }
+
+      // 3) Chat / suggestion / summary
       if (msg.type !== 'chat-send') return;
 
       const userText: string = msg.message?.text ?? '';
       const selectedModel: string = msg.model ?? '';
-      if (!userText.trim()) return;
+      const mode: string = msg.message?.mode ?? 'chat';
 
-      // Use /chat endpoint for Ollama with Groq fallback
-      const chatUrl = baseUrl.replace(/\/groq$/, '') + '/chat';
+      const isSuggestionMode = mode === 'get-suggestions';
+
+      // For suggestion mode: capture selection from active editor
+      let selectionRange: vscode.Range | undefined;
+      let selectionCode = '';
+      let documentUri = '';
+
+      if (isSuggestionMode) {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) {
+          vscode.window.showErrorMessage('No active editor for Get Suggestion.');
+          return;
+        }
+        const document = editor.document;
+        const sel = editor.selection;
+        selectionRange = sel;
+        selectionCode = document.getText(sel);
+        documentUri = document.uri.toString();
+
+        if (!selectionCode.trim()) {
+          vscode.window.showErrorMessage('Please select the code to get a suggestion for.');
+          return;
+        }
+      }
+
+      // Don't proceed if it's just showing selection without user text
+      // (This allows empty message for suggestion mode, but we'll handle it in the prompt)
+      if (!userText.trim() && !isSuggestionMode) {
+        return;
+      }
+
+      // Backend URL
+      const cfg = vscode.workspace.getConfiguration();
+      const url = cfg.get<string>(
+        'thiCodingAssistant.backendUrl',
+        'http://localhost:3000/groq'
+      );
 
       try {
-        const res = await fetch(chatUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userText, model: selectedModel }),
-      });
+        // Build prompt for LLM
+        let promptForLLM = userText;
 
-      // Parse response safely
-      const data: any = await res.json().catch(() => ({}));
-      const replyText: string =
-        (typeof data?.response === 'string' && data.response) ||
-        (typeof data?.reply === 'string' && data.reply) ||
-        (typeof data?.text === 'string' && data.text) ||
-        (typeof data?.error === 'string' && data.error) ||
-        (await res.text().catch(() => '')) ||
-        '(No response)';
+        if (isSuggestionMode && selectionRange) {
+          // If user provided a custom message, use it, otherwise use default
+          if (userText.trim()) {
+            promptForLLM = userText.trim();
+          } else {
+            promptForLLM = 
+              'You are a coding assistant. The user has selected a fragment of code. ' +
+              'Improve this code while keeping the behavior the same. ' +
+              'Make it more readable, idiomatic, and robust. ' +
+              'Return ONLY the improved code, no explanations, no markdown.\n\n' +
+              'Selected code:\n' + selectionCode;
+          }
+        }
 
-      // Add source info to the response
-      const source = data?.source || 'unknown';
-      const modelUsed = data?.model || selectedModel;
+        const payload: any = {
+          message: promptForLLM,
+          model: selectedModel,
+          mode,
+        };
 
-      webview.postMessage({
-        type: 'chat-receive',
-        message: {
-          id: `a-${Date.now()}`,
-          role: res.ok ? 'assistant' : 'system',
-          text: res.ok ? replyText : `Backend error (${res.status}): ${replyText}`,
-          ts: Date.now(),
-        },
-     });
-     } catch (e: any) {
-       webview.postMessage({
-        type: 'chat-receive',
-        message: {
-          id: `s-${Date.now()}`,
-          role: 'system',
-          text: `Request failed: ${e?.message || String(e)}`,
-          ts: Date.now(),
-        },
-      });
-    }
-  });
+        if (isSuggestionMode && selectionRange) {
+          payload.context = {
+            kind: 'suggestion',
+            code: selectionCode,
+            documentUri,
+            selection: {
+              start: {
+                line: selectionRange.start.line,
+                character: selectionRange.start.character,
+              },
+              end: {
+                line: selectionRange.end.line,
+                character: selectionRange.end.character,
+              },
+            },
+          };
+        }
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        const data: any = await res.json().catch(() => ({}));
+        const replyText: string =
+          (typeof data?.response === 'string' && data.response) ||
+          (typeof data?.reply === 'string' && data.reply) ||
+          (typeof data?.text === 'string' && data.text) ||
+          (typeof data?.error === 'string' && data.error) ||
+          (await res.text().catch(() => '')) ||
+          '(No response)';
+
+        const source = data?.source || 'unknown';
+        const modelUsed = data?.model || selectedModel;
+
+        let suggestionId: string | undefined;
+        if (isSuggestionMode && selectionRange && documentUri && res.ok) {
+          suggestionId = `sg-${Date.now()}`;
+          const suggestedCode: string =
+            (typeof data?.suggestedCode === 'string' && data.suggestedCode) ||
+            replyText; // fallback: treat reply as code
+
+          suggestionStore.set(suggestionId, {
+            documentUri,
+            range: selectionRange,
+            replacementCode: suggestedCode,
+          });
+        }
+
+        webview.postMessage({
+          type: isSuggestionMode ? 'suggestion-receive' : 'chat-receive',
+          message: {
+            id: `a-${Date.now()}`,
+            role: res.ok ? 'assistant' : 'system',
+            text: isSuggestionMode
+              ? replyText
+              : `[${source}/${modelUsed}]\n${replyText}`,
+            ts: Date.now(),
+            mode,
+            suggestionId,
+          },
+        });
+      } catch (e: any) {
+        webview.postMessage({
+          type: 'chat-receive',
+          message: {
+            id: `s-${Date.now()}`,
+            role: 'system',
+            text: `Request failed: ${e?.message || String(e)}`,
+            ts: Date.now(),
+          },
+        });
+      }
+    });
+
 
     view.onDidDispose(() => setAssistantWebviewRef(undefined));
   }
