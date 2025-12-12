@@ -40,10 +40,22 @@ def groq_demo():
             if context.get("kind") == "suggestion":
                 code = context.get("code", "")
                 # You can prepend the code to the message or handle it specially
+                # Build a clear prompt to return only code
                 if not user_message:
-                    user_message = f"Improve this code:\n{code}\nReturn only the improved code."
+                    user_message = (
+                        f"Improve this code. "
+                        f"Return ONLY the improved code with no explanations, "
+                        f"no markdown code blocks, no comments about what you changed, "
+                        f"and no text before or after the code.\n\n{code}"
+                    )
                 else:
-                    user_message = f"Code to improve:\n{code}\n\nUser instructions: {user_message}\n\nReturn only the improved code."
+                    user_message = (
+                        f"Improve this code based on these instructions: {user_message}\n\n"
+                        f"Code to improve:\n{code}\n\n"
+                        f"Return ONLY the improved code with no explanations, "
+                        f"no markdown code blocks, no comments about what you changed, "
+                        f"and no text before or after the code."
+                    )
 
         if not user_message:
             return jsonify({"error": "Missing 'message' field"}), 400
