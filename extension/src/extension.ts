@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import { AssistantViewProvider, setAssistantWebview } from './view';
-import { disablePrecommitOnDeactivate, togglePreCommitHook } from './bus';
+import { disablePrecommitOnDeactivate } from './bus';
 
-export async function activate(context: vscode.ExtensionContext) {
+export function activate(context: vscode.ExtensionContext) {
   // Register the side view provider
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
@@ -31,13 +31,6 @@ export async function activate(context: vscode.ExtensionContext) {
       postToAssistant({ type: 'applyAll' });
     })
   );
-
-  // Enable pre-commit hook by default on first activation
-  const hasBeenActivated = context.workspaceState.get<boolean>('extension.hasBeenActivated');
-  if (!hasBeenActivated) {
-    await togglePreCommitHook(true, context);
-    await context.workspaceState.update('extension.hasBeenActivated', true);
-  }
 
   // Reveal the container so you see the view immediately
   vscode.commands.executeCommand('workbench.view.extension.thi-coding-assistant');
