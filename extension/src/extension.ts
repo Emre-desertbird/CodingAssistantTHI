@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { AssistantViewProvider, setAssistantWebview } from './view';
+import { disablePrecommitOnDeactivate } from './bus';
 
 export function activate(context: vscode.ExtensionContext) {
   // Register the side view provider
@@ -38,7 +39,10 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push({ dispose: () => setAssistantWebview(undefined) });
 }
 
-export function deactivate() {}
+export function deactivate(context: vscode.ExtensionContext) {
+  // Ensure managed pre-commit hook is cleaned up when the extension unloads
+  void disablePrecommitOnDeactivate(context);
+}
 
 let lastAssistantWebview: vscode.Webview | undefined;
 export function setAssistantWebviewRef(wv: vscode.Webview | undefined) {

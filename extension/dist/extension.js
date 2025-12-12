@@ -38,6 +38,7 @@ exports.deactivate = deactivate;
 exports.setAssistantWebviewRef = setAssistantWebviewRef;
 const vscode = __importStar(require("vscode"));
 const view_1 = require("./view");
+const bus_1 = require("./bus");
 function activate(context) {
     // Register the side view provider
     context.subscriptions.push(vscode.window.registerWebviewViewProvider('codingAssistant.view', new view_1.AssistantViewProvider(context)));
@@ -62,7 +63,10 @@ function activate(context) {
     // Keep the ref to webview in this module so commands can talk to it
     context.subscriptions.push({ dispose: () => (0, view_1.setAssistantWebview)(undefined) });
 }
-function deactivate() { }
+function deactivate(context) {
+    // Ensure managed pre-commit hook is cleaned up when the extension unloads
+    void (0, bus_1.disablePrecommitOnDeactivate)(context);
+}
 let lastAssistantWebview;
 function setAssistantWebviewRef(wv) {
     lastAssistantWebview = wv;
