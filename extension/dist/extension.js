@@ -39,7 +39,7 @@ exports.setAssistantWebviewRef = setAssistantWebviewRef;
 const vscode = __importStar(require("vscode"));
 const view_1 = require("./view");
 const bus_1 = require("./bus");
-function activate(context) {
+async function activate(context) {
     // Register the side view provider
     context.subscriptions.push(vscode.window.registerWebviewViewProvider('codingAssistant.view', new view_1.AssistantViewProvider(context)));
     // Register a second sidebar view for chat-only UI (separate, draggable/minimizable)
@@ -58,6 +58,12 @@ function activate(context) {
         await vscode.commands.executeCommand('workbench.action.files.save');
         postToAssistant({ type: 'applyAll' });
     }));
+    // Enable pre-commit hook by default on first activation
+    const hasBeenActivated = context.workspaceState.get('extension.hasBeenActivated');
+    if (!hasBeenActivated) {
+        await (0, bus_1.togglePreCommitHook)(true, context);
+        await context.workspaceState.update('extension.hasBeenActivated', true);
+    }
     // Reveal the container so you see the view immediately
     vscode.commands.executeCommand('workbench.view.extension.thi-coding-assistant');
     // Keep the ref to webview in this module so commands can talk to it
