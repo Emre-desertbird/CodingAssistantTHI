@@ -36,6 +36,25 @@ def groq_demo():
 
         if (mode == "get-suggestions" or mode == "code-summary") and "context" in body:
             context = body["context"]
+            if context.get("kind") == "suggestion":
+                code = context.get("code", "")
+                # You can prepend the code to the message or handle it specially
+                # Build a clear prompt to return only code
+                if not user_message:
+                    user_message = (
+                        f"Improve this code. "
+                        f"Return ONLY the improved code with no explanations, "
+                        f"no markdown code blocks, no comments about what you changed, "
+                        f"and no text before or after the code.\n\n{code}"
+                    )
+                else:
+                    user_message = (
+                        f"Improve this code based on these instructions: {user_message}\n\n"
+                        f"Code to improve:\n{code}\n\n"
+                        f"Return ONLY the improved code with no explanations, "
+                        f"no markdown code blocks, no comments about what you changed, "
+                        f"and no text before or after the code."
+                    )
             kind = context.get("kind")
             code = context.get("code", "")
 

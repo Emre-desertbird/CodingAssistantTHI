@@ -33,7 +33,7 @@ npm-debug.log*
 yarn-debug.log*
 
 # Environment files
-.env
+*.env
 .env.*.local
 
 # TypeScript build info
@@ -53,6 +53,7 @@ coverage/
 # Python
 __pycache__/
 *.py[cod]
+*.pyc
 
 # Misc
 .vscode-test/
@@ -63,3 +64,8 @@ __pycache__/
 extension/media/assets/
 extension/media/panel.html
 extension/media/rightview.html
+
+
+# Python virtual environments (ignore in all folders)
+venv/
+.venv/
