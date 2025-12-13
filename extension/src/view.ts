@@ -209,7 +209,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
       const cfg = vscode.workspace.getConfiguration();
       const url = cfg.get<string>(
         'thiCodingAssistant.backendUrl',
-        'http://localhost:3000/groq'
+        'http://localhost:3000/chat'
       );
 
       try {
