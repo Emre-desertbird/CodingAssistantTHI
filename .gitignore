@@ -42,6 +42,9 @@ yarn-debug.log*
 # Source maps
 *.map
 
+# Chat history
+backend/chat_history/
+
 # Coverage
 coverage/
 .nyc_output/
