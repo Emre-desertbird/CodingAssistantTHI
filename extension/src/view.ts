@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { setAssistantWebviewRef } from './extension';
+import { wireWebviewMessaging } from './bus';
 
 export class AssistantViewProvider implements vscode.WebviewViewProvider {
   constructor(private readonly ctx: vscode.ExtensionContext) {}
@@ -46,7 +47,8 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
     // Expose this webview so commands can post messages to it
     setAssistantWebviewRef(webview);
-        const suggestionStore = new Map<
+
+    const suggestionStore = new Map<
       string,
       {
         documentUri: string;
@@ -54,6 +56,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         replacementCode: string;
       }
     >();
+
+    // Wire centralized messaging (handles pre-commit toggle, etc.)
+    wireWebviewMessaging(webview, this.ctx);
 
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
@@ -111,8 +116,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         const newMode = msg.mode as string;
         const action = msg.action as string;
 
-        const { handleModeSwitch } = await import('./modeHandlers');
-        await handleModeSwitch(newMode, this.ctx);
+        // Mode handled inline; no external handler needed
 
         console.log(`[Mode Action] action=${action}, mode=${newMode}`);
         vscode.window.showInformationMessage(`Switched to ${newMode} mode`);

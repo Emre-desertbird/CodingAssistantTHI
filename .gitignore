@@ -41,9 +41,11 @@ yarn-debug.log*
 
 # Source maps
 *.map
-
 # Chat history
 backend/chat_history/
+
+# Extension packages
+*.vsix
 
 # Coverage
 coverage/
