@@ -25,6 +25,7 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama-service.model-hosting.svc.cl
 # Default models
 DEFAULT_OLLAMA_MODEL = os.getenv("DEFAULT_OLLAMA_MODEL", "qwen2.5-coder:7b")
 DEFAULT_FALLBACK_MODEL = os.getenv("DEFAULT_FALLBACK_MODEL", "qwen/qwen3-32b")
+DEFAULT_GROQ_MODEL = os.getenv("DEFAULT_GROQ_MODEL", "mixtral-8x7b-32768")
 
 # Timeout for Ollama requests (seconds)
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "30"))
