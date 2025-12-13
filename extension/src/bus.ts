@@ -50,7 +50,9 @@ export function wireWebviewMessaging(webview: vscode.Webview, ctx: vscode.Extens
         }
         break;
       case 'toggle-precommit':
+        console.log(`[PreCommit] Toggle received: ${msg.enabled}`);
         await togglePreCommitHook(msg.enabled, ctx);
+        console.log(`[PreCommit] Toggle completed: ${msg.enabled}`);
         webview.postMessage({ type: 'status', message: `Pre-commit ${msg.enabled ? 'enabled' : 'disabled'}` } as ToWebview);
         break;
     }

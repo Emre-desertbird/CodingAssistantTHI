@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { setAssistantWebviewRef } from './extension';
+import { wireWebviewMessaging } from './bus';
 
 export class AssistantViewProvider implements vscode.WebviewViewProvider {
   constructor(private readonly ctx: vscode.ExtensionContext) {}
@@ -46,6 +47,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
     // Expose this webview so commands can post messages to it
     setAssistantWebviewRef(webview);
+    // Wire centralized messaging (handles pre-commit toggle, etc.)
+    wireWebviewMessaging(webview, this.ctx);
+
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
 

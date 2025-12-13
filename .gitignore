@@ -39,6 +39,9 @@ yarn-debug.log*
 # TypeScript build info
 *.tsbuildinfo
 
+# Extension packages
+*.vsix
+
 # Coverage
 coverage/
 .nyc_output/
