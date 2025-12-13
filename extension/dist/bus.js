@@ -159,8 +159,7 @@ async function disableManagedHook(opts) {
     }
 }
 function buildHookScript() {
-    // POSIX shell hook; Git for Windows ships with sh, so this works cross-platform.
-    return `#!/bin/sh\n${HOOK_HEADER}\n\nMARKER_FILE=".vscode/${MARKER_NAME}"\nif [ ! -f "$MARKER_FILE" ]; then\n  exit 0\nfi\n\nSTAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRT)\nif [ -z "$STAGED_FILES" ]; then\n  exit 0\nfi\n\npy backend/llm-review.py $STAGED_FILES\nSTATUS=$?\nif [ $STATUS -ne 0 ]; then\n  echo "Pre-commit LLM review failed."\n  exit $STATUS\nfi\nexit 0\n`;
+    return `#!/bin/sh\n${HOOK_HEADER}\n\nGIT_ROOT=$(git rev-parse --show-toplevel)\nMARKER_FILE="$GIT_ROOT/.vscode/${MARKER_NAME}"\nif [ ! -f "$MARKER_FILE" ]; then\n  exit 0\nfi\n\nSTAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRT)\nif [ -z "$STAGED_FILES" ]; then\n  exit 0\nfi\n\npy "$GIT_ROOT/backend/llm-review.py" $STAGED_FILES\nSTATUS=$?\nif [ $STATUS -ne 0 ]; then\n  echo "Pre-commit LLM review failed."\n  exit $STATUS\nfi\nexit 0\n`;
 }
 async function fileExists(p) {
     try {
