@@ -37,6 +37,7 @@ exports.AssistantViewProvider = void 0;
 exports.setAssistantWebview = setAssistantWebview;
 const vscode = __importStar(require("vscode"));
 const extension_1 = require("./extension");
+const bus_1 = require("./bus");
 class AssistantViewProvider {
     constructor(ctx) {
         this.ctx = ctx;
@@ -75,6 +76,8 @@ class AssistantViewProvider {
         // Expose this webview so commands can post messages to it
         (0, extension_1.setAssistantWebviewRef)(webview);
         const suggestionStore = new Map();
+        // Wire centralized messaging (handles pre-commit toggle, etc.)
+        (0, bus_1.wireWebviewMessaging)(webview, this.ctx);
         webview.onDidReceiveMessage(async (msg) => {
             if (!msg || !msg.type)
                 return;
@@ -120,8 +123,7 @@ class AssistantViewProvider {
             if (msg.type === 'mode-action') {
                 const newMode = msg.mode;
                 const action = msg.action;
-                const { handleModeSwitch } = await Promise.resolve().then(() => __importStar(require('./modeHandlers')));
-                await handleModeSwitch(newMode, this.ctx);
+                // Mode handled inline; no external handler needed
                 console.log(`[Mode Action] action=${action}, mode=${newMode}`);
                 vscode.window.showInformationMessage(`Switched to ${newMode} mode`);
                 webview.postMessage({
@@ -194,7 +196,7 @@ class AssistantViewProvider {
             }
             // Backend URL
             const cfg = vscode.workspace.getConfiguration();
-            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/groq');
+            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/chat');
             try {
                 // Build prompt for LLM
                 let promptForLLM = userText;

@@ -34,6 +34,8 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.wireWebviewMessaging = wireWebviewMessaging;
+exports.togglePreCommitHook = togglePreCommitHook;
+exports.disablePrecommitOnDeactivate = disablePrecommitOnDeactivate;
 const vscode = __importStar(require("vscode"));
 const cp = __importStar(require("child_process"));
 const path = __importStar(require("path"));
@@ -110,6 +112,20 @@ async function togglePreCommitHook(enabled, ctx) {
     }
     catch (error) {
         vscode.window.showErrorMessage(`Failed to toggle pre-commit: ${error}`);
+    }
+}
+// Ensure pre-commit is disabled on extension deactivate (optional cleanup)
+async function disablePrecommitOnDeactivate(ctx) {
+    const workspaceFolders = vscode.workspace.workspaceFolders;
+    if (!workspaceFolders || workspaceFolders.length === 0)
+        return;
+    const rootPath = workspaceFolders[0].uri.fsPath;
+    try {
+        await execCommand('git config --local core.hooksPath /dev/null', rootPath);
+        await ctx.workspaceState.update('precommit.enabled', false);
+    }
+    catch {
+        // Best-effort cleanup; ignore errors
     }
 }
 function execCommand(command, cwd) {

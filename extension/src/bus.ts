@@ -70,7 +70,7 @@ async function applyAllSampleEdit() {
 }
 
 // Toggle pre-commit hook on/off
-async function togglePreCommitHook(enabled: boolean, ctx: vscode.ExtensionContext) {
+export async function togglePreCommitHook(enabled: boolean, ctx: vscode.ExtensionContext) {
   const workspaceFolders = vscode.workspace.workspaceFolders;
   if (!workspaceFolders || workspaceFolders.length === 0) {
     vscode.window.showErrorMessage('No workspace folder found');
@@ -95,6 +95,19 @@ async function togglePreCommitHook(enabled: boolean, ctx: vscode.ExtensionContex
     ctx.workspaceState.update('precommit.enabled', enabled);
   } catch (error) {
     vscode.window.showErrorMessage(`Failed to toggle pre-commit: ${error}`);
+  }
+}
+
+// Ensure pre-commit is disabled on extension deactivate (optional cleanup)
+export async function disablePrecommitOnDeactivate(ctx: vscode.ExtensionContext) {
+  const workspaceFolders = vscode.workspace.workspaceFolders;
+  if (!workspaceFolders || workspaceFolders.length === 0) return;
+  const rootPath = workspaceFolders[0].uri.fsPath;
+  try {
+    await execCommand('git config --local core.hooksPath /dev/null', rootPath);
+    await ctx.workspaceState.update('precommit.enabled', false);
+  } catch {
+    // Best-effort cleanup; ignore errors
   }
 }
 

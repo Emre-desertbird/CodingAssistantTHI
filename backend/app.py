@@ -149,12 +149,6 @@ def call_ollama(message: List[Dict[str, str]] | str, model: str = None, system_p
         return {"success": False, "response": None, "error": "Cannot connect to Ollama"}
     except Exception as e:
         return {"success": False, "response": None, "error": str(e)}
-<<<<<<< HEAD
-    
-=======
-
-
->>>>>>> 5396715 (Implemented Pre-commit-Hook)
 def call_groq(message: List[Dict[str, str]] | str, model: str = None, system_prompt: Optional[str] = None) -> dict:
     """
     Call the Groq API for chat completion (used directly for code review).
@@ -190,11 +184,8 @@ def call_groq(message: List[Dict[str, str]] | str, model: str = None, system_pro
                 return {"success": False, "response": None, "error": "Unexpected Groq response format"}
         else:
             return {"success": False, "response": None, "error": f"Groq returned {response.status_code}: {response.text}"}
-    
+
     except Exception as e:
-<<<<<<< HEAD
-        return {"success": False, "response": None, "error": str(e)} 
-=======
         return {"success": False, "response": None, "error": str(e)}
 
 @app.route("/code-review", methods=["POST"])
@@ -252,8 +243,6 @@ def code_review_endpoint():
     except Exception as e:
         app.logger.error(f"Error in /code-review: {e}")
         return jsonify({"error": str(e)}), 500
-
->>>>>>> 5396715 (Implemented Pre-commit-Hook)
 
 @app.route("/health", methods=["GET"])
 def health():
@@ -319,45 +308,8 @@ def get_history():
     Optional query parameter: limit (default: 50)
     """
     try:
-<<<<<<< HEAD
         limit = request.args.get("limit", 50, type=int)
         history = load_history()
-=======
-        body = request.get_json(force=True)
-        user_message = body.get("message", "").strip()
-        model = body.get("model") 
-        force_groq = body.get("force_groq", False) 
-
-        if not user_message:
-            return jsonify({"error": "Missing 'message' field"}), 400
-
-        ollama_result = {"success": False, "error": "Not attempted"} 
-        
-        # Try Ollama first (unless force_groq is set)
-        if not force_groq:
-            # Note: We don't pass system_prompt here to keep it backward compatible with the simple chat function
-            ollama_result = call_ollama(user_message, model) 
-            if ollama_result["success"]:
-                return jsonify({
-                    "response": ollama_result["response"],
-                    "source": "ollama",
-                    "model": model or DEFAULT_OLLAMA_MODEL
-                })
-            
-            # Log Ollama failure for debugging
-            app.logger.warning(f"Ollama failed: {ollama_result['error']}, falling back to Groq")
-
-        # Fallback to Groq
-        fallback_model = DEFAULT_GROQ_MODEL
-        groq_result = call_groq(user_message, fallback_model)
-        if groq_result["success"]:
-            return jsonify({
-                "response": groq_result["response"],
-                "source": "groq",
-                "model": model or DEFAULT_GROQ_MODEL,
-                "fallback_reason": ollama_result.get("error") if not force_groq else "forced"
-            })
->>>>>>> 5396715 (Implemented Pre-commit-Hook)
         
         # Return only the last 'limit' messages
         return jsonify({
