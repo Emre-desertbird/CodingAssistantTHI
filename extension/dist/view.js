@@ -37,6 +37,7 @@ exports.AssistantViewProvider = void 0;
 exports.setAssistantWebview = setAssistantWebview;
 const vscode = __importStar(require("vscode"));
 const extension_1 = require("./extension");
+const bus_1 = require("./bus");
 class AssistantViewProvider {
     constructor(ctx) {
         this.ctx = ctx;
@@ -74,6 +75,8 @@ class AssistantViewProvider {
     `;
         // Expose this webview so commands can post messages to it
         (0, extension_1.setAssistantWebviewRef)(webview);
+        // Wire centralized messaging (handles pre-commit toggle, etc.)
+        (0, bus_1.wireWebviewMessaging)(webview, this.ctx);
         webview.onDidReceiveMessage(async (msg) => {
             if (!msg || !msg.type)
                 return;
