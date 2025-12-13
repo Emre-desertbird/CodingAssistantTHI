@@ -1,6 +1,7 @@
 import os, re, requests
 from flask import Flask, jsonify, request
 from dotenv import load_dotenv
+from typing import Optional, Dict, List
 from chat_history import add_message, clear_history, get_history_for_context, format_history_for_llm, load_history
 
 # ------------------------------------------------------------
@@ -25,16 +26,34 @@ app = Flask(__name__)
 
 # Environment variables
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_URL = os.getenv("GROQ_URL", "https://api.groq.com/openai/v1/chat/completions")
 
+# Ollama service URL (Kubernetes internal DNS)
+# Format: <service-name>.<namespace>.svc.cluster.local:<port>
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama-service.model-hosting.svc.cluster.local:11434")
 
-@app.route("/groq", methods=["POST"])
-def groq_demo():
+# Default models
+DEFAULT_OLLAMA_MODEL = os.getenv("DEFAULT_OLLAMA_MODEL", "qwen2.5-coder:7b")
+DEFAULT_FALLBACK_MODEL = os.getenv("DEFAULT_FALLBACK_MODEL", "qwen/qwen3-32b")
+
+# Timeout for Ollama requests (seconds)
+OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "30"))
+
+# --- LLM Helper Functions (Unchanged) ---
+    
+@app.route("/chat", methods=["POST"])
+def chat():
+    """
+    Primary endpoint for chat completion.
+    Tries Ollama first, falls back to Groq if unavailable.
+    """
     try:
-        # Extract user message from request body
+         # Extract user message from request body
         body = request.get_json(force=True)
         user_message = body.get("message", "").strip()
+        model = body.get("model") 
         mode = body.get("mode", "chat")
+        force_groq = body.get("force_groq", False) 
         
         # For suggestion mode, extract code context
         if mode == "get-suggestions" and "context" in body:
@@ -56,7 +75,7 @@ def groq_demo():
         # Build conversation context with history
         history_messages = get_history_for_context(limit=10)
         messages_for_llm = []
-        
+
         # Include previous conversation context
         history_context = format_history_for_llm(history_messages[:-1])  # Exclude the message we just added
         if history_context:
@@ -64,48 +83,171 @@ def groq_demo():
                 "role": "system",
                 "content": history_context
             })
-        
+
         # Add current user message
         messages_for_llm.append({
             "role": "user",
             "content": user_message
         })
 
-        # Prepare Groq API request
+        if not user_message:
+            return jsonify({"error": "Missing 'message' field"}), 400
+
+        ollama_result = {"success": False, "error": "Not attempted"} 
+        
+        # Try Ollama first (unless force_groq is set)
+        if not force_groq:
+            # Note: We don't pass system_prompt here to keep it backward compatible with the simple chat function
+            ollama_result = call_ollama(messages_for_llm, model) 
+            if ollama_result["success"]:
+                return jsonify({
+                    "response": ollama_result["response"],
+                    "source": "ollama",
+                    "model": model or DEFAULT_OLLAMA_MODEL
+                })
+            
+            # Log Ollama failure for debugging
+            app.logger.warning(f"Ollama failed: {ollama_result['error']}, falling back to Groq")
+
+        # Fallback to Groq
+        groq_result = call_groq(messages_for_llm, DEFAULT_FALLBACK_MODEL)
+        if groq_result["success"]:
+            return jsonify({
+                "response": groq_result["response"],
+                "source": "groq",
+                "model": model or DEFAULT_FALLBACK_MODEL,
+                "fallback_reason": ollama_result.get("error") if not force_groq else "forced"
+            })
+        
+        # Both failed
+        return jsonify({
+            "error": "Both Ollama and Groq failed",
+            "ollama_error": ollama_result.get("error") if not force_groq else None,
+            "groq_error": groq_result["error"]
+        }), 503
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    
+def call_ollama(message: str, model: str = None, system_prompt: Optional[str] = None) -> dict:
+    """
+    Call the Ollama API for chat completion.
+    """
+    model = model or DEFAULT_OLLAMA_MODEL
+
+    try:
+        response = requests.post(
+            f"{OLLAMA_URL}/api/chat",
+            json={
+                "model": model,
+                "messages": message,
+                "stream": False
+            },
+            timeout=OLLAMA_TIMEOUT
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            content = result.get("message", {}).get("content", "")
+            return {"success": True, "response": content, "error": None}
+        else:
+            return {"success": False, "response": None, "error": f"Ollama returned {response.status_code}: {response.text}"}
+    
+    except requests.exceptions.Timeout:
+        return {"success": False, "response": None, "error": "Ollama request timed out"}
+    except requests.exceptions.ConnectionError:
+        return {"success": False, "response": None, "error": "Cannot connect to Ollama"}
+    except Exception as e:
+        return {"success": False, "response": None, "error": str(e)}
+    
+def call_groq(message: str, model: str = None, system_prompt: Optional[str] = None) -> dict:
+    """
+    Call the Groq API for chat completion (used directly for code review).
+    """
+    model = model or DEFAULT_FALLBACK_MODEL
+
+    try:
         headers = {
             "Authorization": f"Bearer {GROQ_API_KEY}",
             "Content-Type": "application/json"
         }
         data = {
-            "model": "qwen/qwen3-32b",
-            "messages": messages_for_llm
+            "model": model,
+            "messages": message
         }
-
-        # Send request to Groq API
-        response = requests.post(GROQ_URL, headers=headers, json=data)
-
-        # Handle HTTP errors from Groq
-        if response.status_code != 200:
-            return jsonify({"error": response.text}), response.status_code
-
-        result = response.json()
-
-        # Extract assistant response safely
-        if "choices" not in result or not result["choices"]:
-            return jsonify({"error": "Unexpected response format"}), 500
-
-        content = result["choices"][0]["message"]["content"]
-        # Remove internal <think> tags if present
-        content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
-
-        # Add assistant response to history
-        add_message("assistant", content, mode)
-
-        return jsonify({"response": content})
-
+        
+        response = requests.post(GROQ_URL, headers=headers, json=data, timeout=30)
+        
+        if response.status_code == 200:
+            result = response.json()
+            if "choices" in result and result["choices"]:
+                content = result["choices"][0]["message"]["content"]
+                content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+                return {"success": True, "response": content, "error": None}
+            else:
+                return {"success": False, "response": None, "error": "Unexpected Groq response format"}
+        else:
+            return {"success": False, "response": None, "error": f"Groq returned {response.status_code}: {response.text}"}
+    
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return {"success": False, "response": None, "error": str(e)} 
 
+@app.route("/health", methods=["GET"])
+def health():
+    """Health check endpoint for Kubernetes probes."""
+    return jsonify({"status": "healthy"}), 200
+
+@app.route("/ollama/status", methods=["GET"])
+def ollama_status():
+    """Check if Ollama is reachable and list available models."""
+    try:
+        response = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5)
+        if response.status_code == 200:
+            models = response.json().get("models", [])
+            model_names = [m.get("name") for m in models]
+            return jsonify({"status": "available", "models": model_names, "url": OLLAMA_URL})
+        else:
+            return jsonify({"status": "error", "message": f"Status code: {response.status_code}"}), 503
+    except Exception as e:
+        return jsonify({"status": "unavailable", "error": str(e)}), 503
+
+@app.route("/models", methods=["GET"])
+def list_models():
+    """List all available models from Ollama (with Groq fallback in case of Ollama failure)."""
+    try:
+        response = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5)
+        if response.status_code == 200:
+            models_data = response.json().get("models", [])
+            models = []
+            for m in models_data:
+                models.append({
+                    "name": m.get("name"),
+                    "size": m.get("size"),
+                    "parameter_size": m.get("details", {}).get("parameter_size"),
+                    "family": m.get("details", {}).get("family")
+                })
+            return jsonify({
+                "source": "ollama",
+                "models": models,
+                "default": DEFAULT_OLLAMA_MODEL
+            })
+        else:
+            # Fallback: return Groq as only option
+            return jsonify({
+                "source": "groq",
+                "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "groq"}],
+                "default": DEFAULT_FALLBACK_MODEL,
+                "warning": "Ollama unavailable, using Groq fallback"
+            })
+    except Exception as e:
+        # Fallback: return Groq as only option
+        return jsonify({
+            "source": "groq",
+            "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "groq"}],
+            "default": DEFAULT_FALLBACK_MODEL,
+            "warning": "Ollama unavailable, using Groq fallback"
+        })
+    
 
 @app.route("/history", methods=["GET"])
 def get_history():
