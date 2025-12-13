@@ -93,10 +93,6 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         const newMode = msg.mode as string;
         const action = msg.action as string;
         
-        // Call mode handler (add your logic in modeHandlers.ts)
-        const { handleModeSwitch } = await import('./modeHandlers');
-        await handleModeSwitch(newMode, this.ctx);
-        
         console.log(`[Mode Action] action=${action}, mode=${newMode}`);
         vscode.window.showInformationMessage(`Switched to ${newMode} mode`);
 
