@@ -121,7 +121,8 @@ def format_history_for_llm(messages: List[Dict[str, Any]]) -> str:
     
     for msg in messages:
         role = msg.get("role", "unknown").capitalize()
-        text = msg.get("text", "")
+        # Handle both 'text' (from frontend) and 'content' (standard) fields
+        text = msg.get("text", "") or msg.get("content", "")
         formatted += f"{role}: {text}\n"
     
     formatted += "=" * 50 + "\n\n"

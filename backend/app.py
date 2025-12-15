@@ -75,9 +75,6 @@ def chat():
         # Add current user message
         messages_for_llm.append({"role": "user", "content": user_message})
 
-        if not user_message:
-            return jsonify({"error": "Missing 'message' field"}), 400
-
         ollama_result = {"success": False, "error": "Not attempted"}
         if not force_groq:
             ollama_result = call_ollama(messages_for_llm, model)
