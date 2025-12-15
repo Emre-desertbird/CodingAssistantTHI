@@ -85,7 +85,7 @@ class AssistantViewProvider {
             if (msg.type === 'load-history-request') {
                 try {
                     const cfg = vscode.workspace.getConfiguration();
-                    const backendUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000');
+                    const backendUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
                     const url = `${backendUrl}/history?limit=50`;
                     const res = await fetch(url);
                     const data = await res.json().catch(() => ({}));
@@ -108,7 +108,7 @@ class AssistantViewProvider {
             if (msg.type === 'clear-history-request') {
                 try {
                     const cfg = vscode.workspace.getConfiguration();
-                    const backendUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000');
+                    const backendUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
                     const url = `${backendUrl}/history`;
                     await fetch(url, { method: 'DELETE' });
                     vscode.window.showInformationMessage('Chat history cleared.');
@@ -196,7 +196,7 @@ class AssistantViewProvider {
             }
             // Backend URL
             const cfg = vscode.workspace.getConfiguration();
-            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000/chat');
+            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
             try {
                 // Build prompt for LLM
                 let promptForLLM = userText;

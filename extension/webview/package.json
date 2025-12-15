@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.1",
   "type": "module",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build"
@@ -13,5 +16,8 @@
     "vue": "^3.4.0",
     "@vitejs/plugin-vue": "^5.0.0"
   },
-  "dependencies": {}
+  "dependencies": {
+    "dompurify": "^3.1.7",
+    "marked": "^12.0.2"
+  }
 }

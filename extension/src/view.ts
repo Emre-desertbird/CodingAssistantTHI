@@ -69,7 +69,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
           const cfg = vscode.workspace.getConfiguration();
           const backendUrl = cfg.get<string>(
             'thiCodingAssistant.backendUrl',
-            'http://localhost:3000'
+            'http://10.10.240.8:30014'
           );
           const url = `${backendUrl}/history?limit=50`;
 
@@ -97,7 +97,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
           const cfg = vscode.workspace.getConfiguration();
           const backendUrl = cfg.get<string>(
             'thiCodingAssistant.backendUrl',
-            'http://localhost:3000'
+            'http://10.10.240.8:30014'
           );
           const url = `${backendUrl}/history`;
 
@@ -213,7 +213,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
       const cfg = vscode.workspace.getConfiguration();
       const url = cfg.get<string>(
         'thiCodingAssistant.backendUrl',
-        'http://localhost:3000/chat'
+        'http://10.10.240.8:30014'
       );
 
       try {
