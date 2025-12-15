@@ -211,10 +211,11 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
 
       // Backend URL
       const cfg = vscode.workspace.getConfiguration();
-      const url = cfg.get<string>(
+      const baseUrl = cfg.get<string>(
         'thiCodingAssistant.backendUrl',
         'http://10.10.240.8:30014'
       );
+      const url = `${baseUrl}/chat`;
 
       try {
         // Build prompt for LLM
@@ -278,7 +279,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           (typeof data?.text === 'string' && data.text) ||
           (typeof data?.error === 'string' && data.error) ||
           (await res.text().catch(() => '')) ||
-          '(No response)';
+          `(No response from ${url})`;
 
         let suggestionId: string | undefined;
         if (isSuggestionMode && selectionRange && documentUri && res.ok) {

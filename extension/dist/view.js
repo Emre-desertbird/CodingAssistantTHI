@@ -196,7 +196,8 @@ class AssistantViewProvider {
             }
             // Backend URL
             const cfg = vscode.workspace.getConfiguration();
-            const url = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
+            const baseUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
+            const url = `${baseUrl}/chat`;
             try {
                 // Build prompt for LLM
                 let promptForLLM = userText;
@@ -256,7 +257,7 @@ class AssistantViewProvider {
                     (typeof data?.text === 'string' && data.text) ||
                     (typeof data?.error === 'string' && data.error) ||
                     (await res.text().catch(() => '')) ||
-                    '(No response)';
+                    `(No response from ${url})`;
                 let suggestionId;
                 if (isSuggestionMode && selectionRange && documentUri && res.ok) {
                     suggestionId = `sg-${Date.now()}`;
