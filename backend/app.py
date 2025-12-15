@@ -54,17 +54,6 @@ def chat():
         model = body.get("model") 
         mode = body.get("mode", "chat")
         force_groq = body.get("force_groq", False) 
-        
-        # For suggestion mode, extract code context
-        if mode == "get-suggestions" and "context" in body:
-            context = body["context"]
-            if context.get("kind") == "suggestion":
-                code = context.get("code", "")
-                # You can prepend the code to the message or handle it specially
-                if not user_message:
-                    user_message = f"Improve this code:\n{code}\nReturn only the improved code."
-                else:
-                    user_message = f"Code to improve:\n{code}\n\nUser instructions: {user_message}\n\nReturn only the improved code."
 
         if not user_message:
             return jsonify({"error": "Missing 'message' field"}), 400
