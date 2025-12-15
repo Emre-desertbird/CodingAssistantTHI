@@ -172,6 +172,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       let selectionRange: vscode.Range | undefined;
       let selectionCode = '';
       let documentUri = '';
+      let fullFileContent = '';
 
       if (isSuggestionMode || isSummaryMode) {
         const editor = vscode.window.activeTextEditor;
@@ -188,6 +189,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         selectionRange = sel;
         selectionCode = document.getText(sel);
         documentUri = document.uri.toString();
+        fullFileContent = document.getText();
 
         if (!selectionCode.trim()) {
           vscode.window.showErrorMessage(
@@ -223,10 +225,12 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
               promptForLLM = userText.trim();
             } else {
               promptForLLM = 
-                'You are a coding assistant. The user has selected a fragment of code. ' +
+                'You are a coding assistant. The user has selected a fragment of code from their file. ' +
                 'Improve this code while keeping the behavior the same. ' +
                 'Make it more readable, idiomatic, and robust. ' +
-                'Return ONLY the improved code, no explanations, no markdown.\n\n' +
+                'Return ONLY the improved code for the selected section, no explanations, no markdown.\n\n' +
+                'Consider the context of the entire file.\n\n' +
+                'Full file content:\n' + fullFileContent + '\n' +
                 'Selected code:\n' + selectionCode;
             }
           } else if (isSummaryMode) {
@@ -235,9 +239,11 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
               promptForLLM = userText.trim();
             } else {
               promptForLLM = 
-                'You are a coding assistant. The user has selected a fragment of code. ' +
+                'You are a coding assistant. The user has selected a fragment of code from their file. ' +
                 'Provide a clear and concise summary of what this code does. ' +
                 'Explain the purpose, key logic, and any important details.\n\n' +
+                'Consider the context of the entire file.\n\n' +
+                'Full file content:\n' + fullFileContent + '\n' +
                 'Selected code:\n' + selectionCode;
             }
           }
@@ -253,6 +259,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           payload.context = {
             kind: isSuggestionMode ? 'suggestion' : 'summary',
             code: selectionCode,
+            fullFileContent: fullFileContent,
             documentUri,
             selection: {
               start: { line: selectionRange.start.line, character: selectionRange.start.character },
