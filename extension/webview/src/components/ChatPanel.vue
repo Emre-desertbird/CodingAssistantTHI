@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, inject, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 
 interface ChatMessage {
   id: string;
@@ -19,6 +21,11 @@ const selectedMode = ref('chat');
 const showModeMenu = ref(false);
 const preCommitEnabled = ref(true);
 const errorFinderEnabled = ref(true);
+
+// Watch for pre-commit toggle changes and notify extension
+watch(preCommitEnabled, (newVal) => {
+  vscode?.postMessage({ type: 'toggle-precommit', enabled: newVal });
+});
 const showSettings = ref(false);
 const thinking = ref(false);
 let lastThinkingId: string | null = null;
@@ -160,6 +167,18 @@ const onMessage = (ev: MessageEvent) => {
     return;
   }
 
+  if (data?.type === 'clear-history-response') {
+    if (data.ok) {
+      const text = data.clearedContext
+        ? 'Chat cleared. Conversation context deleted.'
+        : 'Chat cleared from view. Context kept for this session.';
+      messages.value = [
+        { id: `c-${Date.now()}`, role: 'system', text, ts: Date.now() }
+      ];
+    }
+    return;
+  }
+
   if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
     const incoming = data.message as ChatMessage;
 
@@ -187,38 +206,41 @@ const clearChat = () => {
   vscode?.postMessage({
     type: 'clear-history-request',
   });
-  
-  // Clear UI
-  messages.value = [
-    { id: 'm1', role: 'assistant', text: 'Chat cleared. History has been deleted.', ts: Date.now() }
-  ];
 };
 
 
 onMounted(() => window.addEventListener('message', onMessage));
 onBeforeUnmount(() => window.removeEventListener('message', onMessage));
 
-// Simple safe formatter: escape HTML and convert newlines to <br>
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
+// Render markdown from the LLM safely
+marked.setOptions({ breaks: true });
 
-// Insert soft hyphens into very long words to allow line breaks with '-'
-function insertSoftHyphens(s: string, minLen = 16, chunk = 10): string {
-  // Find sequences of non-whitespace at least minLen long and insert U+00AD every `chunk` chars
-  return s.replace(new RegExp(`\\S{${minLen},}`, 'g'), (word) =>
+function breakLongWords(text: string, minLen = 16, chunk = 10): string {
+  return text.replace(new RegExp(`\\S{${minLen},}`, 'g'), (word) =>
     word.replace(new RegExp(`(.{${chunk}})`, 'g'), `$1\u00AD`)
   );
 }
 
+function insertSoftHyphensInHtml(html: string): string {
+  if (typeof document === 'undefined') return html;
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    node.nodeValue = breakLongWords(node.nodeValue || '');
+    node = walker.nextNode();
+  }
+  return container.innerHTML;
+}
+
 function formatText(m: ChatMessage): string {
-  const escaped = escapeHtml(m.text);
-  return escaped.replace(/\n/g, '<br>');
+  const raw = m.text ?? '';
+  // Use parseInline for single-line messages, parse for multi-line
+  const hasMultipleLines = raw.includes('\n');
+  const html = hasMultipleLines ? String(marked.parse(raw)) : String(marked.parseInline(raw));
+  const safe = DOMPurify.sanitize(html);
+  return insertSoftHyphensInHtml(safe).trim();
 }
 </script>
 
@@ -298,7 +320,7 @@ function formatText(m: ChatMessage): string {
 
 <style scoped>
  .chat-card { display:flex; flex-direction:column; height:100%; margin:0 -8px; background:transparent; border:none; box-shadow:none; padding:0;}
- .chat-window { flex:1 1 auto; overflow:auto; padding:10px 0; display:flex; flex-direction:column; gap:10px; min-height:0 }
+ .chat-window { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:10px 10px; display:flex; flex-direction:column; gap:10px; min-height:0; box-sizing:border-box }
 
 .chat-row { display:flex; }
  .row-inner { display:flex; align-items:flex-end; gap:8px; width:100%; }
@@ -306,12 +328,21 @@ function formatText(m: ChatMessage): string {
  .row-inner.assistant { justify-content:flex-start; padding-right:16px; }
 .row-inner.center { margin: 0 auto; justify-content:center; }
 
- .bubble { padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.04); max-width:calc(100% - 40px); }
+ .bubble { padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.04); max-width:82%; display:inline-block; box-sizing:border-box; }
 .bubble.user { background:linear-gradient(135deg, rgba(0,128,255,0.22), rgba(0,128,255,0.12)); border:1px solid rgba(0,128,255,0.35); }
 .bubble.assistant { background:linear-gradient(135deg, rgba(100,255,160,0.22), rgba(100,255,160,0.12)); border:1px solid rgba(100,255,160,0.35); }
 .bubble.system { background:rgba(255,255,255,0.06); border:1px dashed rgba(255,255,255,0.15); }
 
 .text { white-space:pre-wrap; line-height:1.35; font-size:13px; hyphens:auto; overflow-wrap:anywhere; word-break:break-word; }
+.text :deep(p), .text :deep(ul), .text :deep(ol), .text :deep(pre), .text :deep(blockquote), .text :deep(h1), .text :deep(h2), .text :deep(h3), .text :deep(h4), .text :deep(h5), .text :deep(h6) { margin: 0; padding: 0; }
+.text :deep(p + p), .text :deep(ul + p), .text :deep(ol + p), .text :deep(pre + p) { margin-top: 8px; }
+
+/* Ensure markdown blocks don’t overflow bubbles */
+.text :deep(*) { max-width: 100%; box-sizing: border-box; }
+.text :deep(pre) { background: rgba(0,0,0,0.20); border-radius:8px; padding:8px 10px; overflow-x:auto; white-space: pre; margin:8px 0; }
+.text :deep(code) { font-family: var(--vscode-editor-font-family, Consolas, monospace); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.text :deep(blockquote) { background: rgba(0,0,0,0.18); border-left: 4px solid rgba(255,255,255,0.25); padding:8px 10px; margin:8px 0; border-radius:8px; }
+.text :deep(ul), .text :deep(ol) { padding-left: 20px; }
 
 .chat-composer { flex:0 0 auto; display:flex; flex-direction:column; gap:6px; padding:8px 0; border-top:1px solid rgba(255,255,255,0.04); background:var(--vscode-editor-background); }
 .toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; position:relative; }

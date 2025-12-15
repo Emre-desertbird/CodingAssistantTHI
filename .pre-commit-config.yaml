@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: llm-code-review
+        name: LLM Code Review
+        entry: py backend/llm-review.py
+        language: system
+        pass_filenames: true
+        files: \.(py|js|ts|tsx|jsx)$

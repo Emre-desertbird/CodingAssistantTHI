@@ -2,21 +2,11 @@ import os, re, requests
 from flask import Flask, jsonify, request
 from dotenv import load_dotenv
 from typing import Optional, Dict, List
-from chat_history import add_message, clear_history, get_history_for_context, format_history_for_llm, load_history
+from chat_history import format_history_for_llm
 
 # ------------------------------------------------------------
-# Flask Backend for Groq API Integration
-# -------- chat history supported --------
-# This service accepts POST requests at /groq and forwards them
-# to the Groq API for chat completions. It expects a JSON body:
-# {
-#   "message": "user text"
-# }
-# The response will be a JSON object:
-# {
-#   "response": "assistant reply"
-# }
-# Chat history is persisted and included in LLM context.
+# Flask Backend with Groq (Primary) integrating chat history.
+# Ollama used for chat fallback; Groq used for code review.
 # ------------------------------------------------------------
 
 # Load environment variables from password.env
@@ -35,6 +25,7 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama-service.model-hosting.svc.cl
 # Default models
 DEFAULT_OLLAMA_MODEL = os.getenv("DEFAULT_OLLAMA_MODEL", "qwen2.5-coder:7b")
 DEFAULT_FALLBACK_MODEL = os.getenv("DEFAULT_FALLBACK_MODEL", "qwen/qwen3-32b")
+DEFAULT_GROQ_MODEL = os.getenv("DEFAULT_GROQ_MODEL", "mixtral-8x7b-32768")
 
 # Timeout for Ollama requests (seconds)
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "30"))
@@ -58,44 +49,30 @@ def chat():
         if not user_message:
             return jsonify({"error": "Missing 'message' field"}), 400
 
-        # Add user message to history
-        add_message("user", user_message, mode)
-
-        # Build conversation context with history
-        history_messages = get_history_for_context(limit=10)
+        # Build conversation context with client-provided history (session-local)
+        history_messages = body.get("history", [])
+        if not isinstance(history_messages, list):
+            history_messages = []
+        history_messages = history_messages[-10:]
         messages_for_llm = []
 
         # Include previous conversation context
-        history_context = format_history_for_llm(history_messages[:-1])  # Exclude the message we just added
+        history_context = format_history_for_llm(history_messages)
         if history_context:
-            messages_for_llm.append({
-                "role": "system",
-                "content": history_context
-            })
+            messages_for_llm.append({"role": "system", "content": history_context})
 
         # Add current user message
-        messages_for_llm.append({
-            "role": "user",
-            "content": user_message
-        })
+        messages_for_llm.append({"role": "user", "content": user_message})
 
-        if not user_message:
-            return jsonify({"error": "Missing 'message' field"}), 400
-
-        ollama_result = {"success": False, "error": "Not attempted"} 
-        
-        # Try Ollama first (unless force_groq is set)
+        ollama_result = {"success": False, "error": "Not attempted"}
         if not force_groq:
-            # Note: We don't pass system_prompt here to keep it backward compatible with the simple chat function
-            ollama_result = call_ollama(messages_for_llm, model) 
+            ollama_result = call_ollama(messages_for_llm, model)
             if ollama_result["success"]:
                 return jsonify({
                     "response": ollama_result["response"],
                     "source": "ollama",
                     "model": model or DEFAULT_OLLAMA_MODEL
                 })
-            
-            # Log Ollama failure for debugging
             app.logger.warning(f"Ollama failed: {ollama_result['error']}, falling back to Groq")
 
         # Fallback to Groq
@@ -118,18 +95,26 @@ def chat():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
     
-def call_ollama(message: str, model: str = None, system_prompt: Optional[str] = None) -> dict:
+# --- LLM Helper Functions (Unchanged) ---
+def call_ollama(message: List[Dict[str, str]] | str, model: str = None, system_prompt: Optional[str] = None) -> dict:
     """
     Call the Ollama API for chat completion.
     """
     model = model or DEFAULT_OLLAMA_MODEL
+    messages = []
+    if isinstance(message, list):
+        messages = message
+    else:
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": message})
 
     try:
         response = requests.post(
             f"{OLLAMA_URL}/api/chat",
             json={
                 "model": model,
-                "messages": message,
+                "messages": messages,
                 "stream": False
             },
             timeout=OLLAMA_TIMEOUT
@@ -148,12 +133,18 @@ def call_ollama(message: str, model: str = None, system_prompt: Optional[str] = 
         return {"success": False, "response": None, "error": "Cannot connect to Ollama"}
     except Exception as e:
         return {"success": False, "response": None, "error": str(e)}
-    
-def call_groq(message: str, model: str = None, system_prompt: Optional[str] = None) -> dict:
+def call_groq(message: List[Dict[str, str]] | str, model: str = None, system_prompt: Optional[str] = None) -> dict:
     """
     Call the Groq API for chat completion (used directly for code review).
     """
     model = model or DEFAULT_FALLBACK_MODEL
+    messages = []
+    if isinstance(message, list):
+        messages = message
+    else:
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": message})
 
     try:
         headers = {
@@ -162,7 +153,7 @@ def call_groq(message: str, model: str = None, system_prompt: Optional[str] = No
         }
         data = {
             "model": model,
-            "messages": message
+            "messages": messages
         }
         
         response = requests.post(GROQ_URL, headers=headers, json=data, timeout=30)
@@ -177,9 +168,65 @@ def call_groq(message: str, model: str = None, system_prompt: Optional[str] = No
                 return {"success": False, "response": None, "error": "Unexpected Groq response format"}
         else:
             return {"success": False, "response": None, "error": f"Groq returned {response.status_code}: {response.text}"}
-    
+
     except Exception as e:
-        return {"success": False, "response": None, "error": str(e)} 
+        return {"success": False, "response": None, "error": str(e)}
+
+@app.route("/code-review", methods=["POST"])
+def code_review_endpoint():
+    """
+    Dedicated endpoint for structured code review, now using ONLY the Groq API.
+    """
+    try:
+        body = request.get_json(force=True)
+        code_content = body.get("code", "")
+        file_path = body.get("path", "unspecified_file")
+        review_instructions = body.get("review_instructions", "")
+
+        if not code_content:
+            return jsonify({"error": "Missing 'code' field"}), 400
+
+        # --- Define Clear LLM Prompts ---
+        system_prompt = (
+            "You are a critical but constructive Code Review Bot. Analyze the provided code for security, "
+            "maintainability, performance, and best practices (e.g., type hinting, efficiency). "
+            "Respond ONLY with a list of bullet points detailing the issues found. "
+            "If no issues are found that warrant blocking a commit, respond ONLY with the exact phrase: 'Review OK'."
+        )
+        
+        user_prompt = f"Please review the code from file '{file_path}'. Specific instructions: {review_instructions or 'None'}\n\n```\n{code_content}\n```"
+
+        # --- Direct Call to Groq (No Ollama, No Fallback) ---
+        groq_result = call_groq(user_prompt, DEFAULT_GROQ_MODEL, system_prompt)
+        
+        if not groq_result["success"]:
+            # If Groq fails (e.g., API key issue, network error)
+            return jsonify({
+                "error": f"Groq API call failed: {groq_result['error']}",
+                "source": "groq"
+            }), 500
+
+        content = groq_result["response"].strip()
+        
+        # --- Evaluate Result ---
+        if "Review OK" in content:
+            return jsonify({
+                "status": "OK", 
+                "source": "groq", 
+                "model": DEFAULT_GROQ_MODEL
+            }), 200
+        else:
+            # Issues found
+            return jsonify({
+                "status": "FAILED", 
+                "issues": content.split('\n'), 
+                "source": "groq",
+                "model": DEFAULT_GROQ_MODEL
+            }), 200
+
+    except Exception as e:
+        app.logger.error(f"Error in /code-review: {e}")
+        return jsonify({"error": str(e)}), 500
 
 @app.route("/health", methods=["GET"])
 def health():
@@ -237,42 +284,6 @@ def list_models():
             "warning": "Ollama unavailable, using Groq fallback"
         })
     
-
-@app.route("/history", methods=["GET"])
-def get_history():
-    """
-    Retrieve chat history.
-    Optional query parameter: limit (default: 50)
-    """
-    try:
-        limit = request.args.get("limit", 50, type=int)
-        history = load_history()
-        
-        # Return only the last 'limit' messages
-        return jsonify({
-            "success": True,
-            "history": history[-limit:] if history else [],
-            "total": len(history)
-        })
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route("/history", methods=["DELETE"])
-def clear_chat_history():
-    """
-    Clear all chat history.
-    """
-    try:
-        clear_history()
-        return jsonify({
-            "success": True,
-            "message": "Chat history cleared."
-        })
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
 
 if __name__ == "__main__":
     # Run on all network interfaces for local and LAN access

@@ -1,5 +1,38 @@
 import * as vscode from 'vscode';
 import { setAssistantWebviewRef } from './extension';
+import { wireWebviewMessaging } from './bus';
+
+type ChatMessage = {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  text: string;
+  ts: number;
+  mode?: string;
+  suggestionId?: string;
+};
+
+// Session-scoped history: kept in-memory per VS Code session.
+// visibleHistory drives what the webview shows when it reloads.
+// contextHistory is what we send to the backend for conversation continuity.
+const visibleHistory: ChatMessage[] = [];
+const contextHistory: ChatMessage[] = [];
+
+const HISTORY_LIMIT = 50;
+const CONTEXT_LIMIT = 100;
+
+const recordVisible = (msg: ChatMessage) => {
+  visibleHistory.push(msg);
+  if (visibleHistory.length > HISTORY_LIMIT) {
+    visibleHistory.splice(0, visibleHistory.length - HISTORY_LIMIT);
+  }
+};
+
+const recordContext = (msg: ChatMessage) => {
+  contextHistory.push(msg);
+  if (contextHistory.length > CONTEXT_LIMIT) {
+    contextHistory.splice(0, contextHistory.length - CONTEXT_LIMIT);
+  }
+};
 
 export class AssistantViewProvider implements vscode.WebviewViewProvider {
   constructor(private readonly ctx: vscode.ExtensionContext) {}
@@ -46,7 +79,14 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
     // Expose this webview so commands can post messages to it
     setAssistantWebviewRef(webview);
-        const suggestionStore = new Map<
+
+    const getBackendBaseUrl = (): string => {
+      const cfg = vscode.workspace.getConfiguration();
+      const raw = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000') || '';
+      return raw.endsWith('/') ? raw.slice(0, -1) : raw;
+    };
+
+    const suggestionStore = new Map<
       string,
       {
         documentUri: string;
@@ -55,54 +95,44 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       }
     >();
 
+    // Wire centralized messaging (handles pre-commit toggle, etc.)
+    wireWebviewMessaging(webview, this.ctx);
+
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
 
       // 0) Load chat history from backend
       if (msg.type === 'load-history-request') {
-        try {
-          const cfg = vscode.workspace.getConfiguration();
-          const backendUrl = cfg.get<string>(
-            'thiCodingAssistant.backendUrl',
-            'http://localhost:3000'
-          );
-          const url = `${backendUrl}/history?limit=50`;
-
-          const res = await fetch(url);
-          const data: any = await res.json().catch(() => ({}));
-          const history = (data?.history || []) as any[];
-
-          webview.postMessage({
-            type: 'load-history-response',
-            history: history,
-          });
-        } catch (e) {
-          console.error('Failed to load history:', e);
-          webview.postMessage({
-            type: 'load-history-response',
-            history: [],
-          });
-        }
+        const history = visibleHistory.slice(-HISTORY_LIMIT);
+        webview.postMessage({
+          type: 'load-history-response',
+          history,
+        });
         return;
       }
 
       // 0.5) Clear chat history
       if (msg.type === 'clear-history-request') {
-        try {
-          const cfg = vscode.workspace.getConfiguration();
-          const backendUrl = cfg.get<string>(
-            'thiCodingAssistant.backendUrl',
-            'http://localhost:3000'
-          );
-          const url = `${backendUrl}/history`;
+        const choice = await vscode.window.showInformationMessage(
+          'Clear chat history?',
+          { modal: true },
+          'Clear view only',
+          'Clear view and context'
+        );
 
-          await fetch(url, { method: 'DELETE' });
-          
-          vscode.window.showInformationMessage('Chat history cleared.');
-        } catch (e) {
-          console.error('Failed to clear history:', e);
-          vscode.window.showErrorMessage('Failed to clear chat history.');
+        if (!choice) {
+          webview.postMessage({ type: 'clear-history-response', ok: false, clearedContext: false });
+          return;
         }
+
+        const clearContext = choice === 'Clear view and context';
+
+        visibleHistory.length = 0;
+        if (clearContext) {
+          contextHistory.length = 0;
+        }
+
+        webview.postMessage({ type: 'clear-history-response', ok: true, clearedContext: clearContext });
         return;
       }
 
@@ -111,8 +141,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         const newMode = msg.mode as string;
         const action = msg.action as string;
 
-        const { handleModeSwitch } = await import('./modeHandlers');
-        await handleModeSwitch(newMode, this.ctx);
+        // Mode handled inline; no external handler needed
 
         console.log(`[Mode Action] action=${action}, mode=${newMode}`);
         vscode.window.showInformationMessage(`Switched to ${newMode} mode`);
@@ -208,11 +237,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
 }
 
       // Backend URL
-      const cfg = vscode.workspace.getConfiguration();
-      const url = cfg.get<string>(
-        'thiCodingAssistant.backendUrl',
-        'http://localhost:3000/chat'
-      );
+      const url = `${getBackendBaseUrl()}/chat`;
 
       try {
         // Build prompt for LLM
@@ -249,10 +274,21 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           }
         }
 
+        const userMsg: ChatMessage = {
+          id: msg.message?.id || `u-${Date.now()}`,
+          role: 'user',
+          text: promptForLLM,
+          ts: Date.now(),
+          mode,
+        };
+        recordVisible(userMsg);
+        recordContext(userMsg);
+
         const payload: any = {
           message: promptForLLM,
           model: selectedModel,
           mode,
+          history: contextHistory.slice(-10),
         };
 
         if ((isSuggestionMode || isSummaryMode) && selectionRange) {
@@ -281,7 +317,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           (typeof data?.text === 'string' && data.text) ||
           (typeof data?.error === 'string' && data.error) ||
           (await res.text().catch(() => '')) ||
-          '(No response)';
+          `(No response from ${url})`;
 
         let suggestionId: string | undefined;
         if (isSuggestionMode && selectionRange && documentUri && res.ok) {
@@ -297,16 +333,23 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           });
         }
 
+        const assistantMsg: ChatMessage = {
+          id: `a-${Date.now()}`,
+          role: res.ok ? 'assistant' : 'system',
+          text: replyText,
+          ts: Date.now(),
+          mode,
+          suggestionId,
+        };
+
+        recordVisible(assistantMsg);
+        if (assistantMsg.role === 'assistant') {
+          recordContext(assistantMsg);
+        }
+
         webview.postMessage({
           type: isSuggestionMode ? 'suggestion-receive' : 'chat-receive',
-          message: {
-            id: `a-${Date.now()}`,
-            role: res.ok ? 'assistant' : 'system',
-            text: replyText,
-            ts: Date.now(),
-            mode,
-            suggestionId,
-          },
+          message: assistantMsg,
         });
       } catch (e: any) {
         webview.postMessage({
@@ -329,4 +372,10 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
 // Re-export used in extension.ts import (avoid circular import pitfalls)
 export function setAssistantWebview(wv: vscode.Webview | undefined) {
   setAssistantWebviewRef(wv);
+}
+
+// Reset all session-local history (used on deactivate/restart).
+export function resetSessionHistory() {
+  visibleHistory.length = 0;
+  contextHistory.length = 0;
 }
