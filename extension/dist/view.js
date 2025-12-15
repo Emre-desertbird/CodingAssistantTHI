@@ -75,6 +75,11 @@ class AssistantViewProvider {
     `;
         // Expose this webview so commands can post messages to it
         (0, extension_1.setAssistantWebviewRef)(webview);
+        const getBackendBaseUrl = () => {
+            const cfg = vscode.workspace.getConfiguration();
+            const raw = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014') || '';
+            return raw.endsWith('/') ? raw.slice(0, -1) : raw;
+        };
         const suggestionStore = new Map();
         // Wire centralized messaging (handles pre-commit toggle, etc.)
         (0, bus_1.wireWebviewMessaging)(webview, this.ctx);
@@ -84,9 +89,7 @@ class AssistantViewProvider {
             // 0) Load chat history from backend
             if (msg.type === 'load-history-request') {
                 try {
-                    const cfg = vscode.workspace.getConfiguration();
-                    const backendUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
-                    const url = `${backendUrl}/history?limit=50`;
+                    const url = `${getBackendBaseUrl()}/history?limit=50`;
                     const res = await fetch(url);
                     const data = await res.json().catch(() => ({}));
                     const history = (data?.history || []);
@@ -107,9 +110,7 @@ class AssistantViewProvider {
             // 0.5) Clear chat history
             if (msg.type === 'clear-history-request') {
                 try {
-                    const cfg = vscode.workspace.getConfiguration();
-                    const backendUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
-                    const url = `${backendUrl}/history`;
+                    const url = `${getBackendBaseUrl()}/history`;
                     await fetch(url, { method: 'DELETE' });
                     vscode.window.showInformationMessage('Chat history cleared.');
                 }
@@ -195,9 +196,7 @@ class AssistantViewProvider {
                 return;
             }
             // Backend URL
-            const cfg = vscode.workspace.getConfiguration();
-            const baseUrl = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014');
-            const url = `${baseUrl}/chat`;
+            const url = `${getBackendBaseUrl()}/chat`;
             try {
                 // Build prompt for LLM
                 let promptForLLM = userText;

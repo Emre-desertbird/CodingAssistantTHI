@@ -48,6 +48,12 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     // Expose this webview so commands can post messages to it
     setAssistantWebviewRef(webview);
 
+    const getBackendBaseUrl = (): string => {
+      const cfg = vscode.workspace.getConfiguration();
+      const raw = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014') || '';
+      return raw.endsWith('/') ? raw.slice(0, -1) : raw;
+    };
+
     const suggestionStore = new Map<
       string,
       {
@@ -66,12 +72,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // 0) Load chat history from backend
       if (msg.type === 'load-history-request') {
         try {
-          const cfg = vscode.workspace.getConfiguration();
-          const backendUrl = cfg.get<string>(
-            'thiCodingAssistant.backendUrl',
-            'http://10.10.240.8:30014'
-          );
-          const url = `${backendUrl}/history?limit=50`;
+          const url = `${getBackendBaseUrl()}/history?limit=50`;
 
           const res = await fetch(url);
           const data: any = await res.json().catch(() => ({}));
@@ -94,12 +95,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // 0.5) Clear chat history
       if (msg.type === 'clear-history-request') {
         try {
-          const cfg = vscode.workspace.getConfiguration();
-          const backendUrl = cfg.get<string>(
-            'thiCodingAssistant.backendUrl',
-            'http://10.10.240.8:30014'
-          );
-          const url = `${backendUrl}/history`;
+          const url = `${getBackendBaseUrl()}/history`;
 
           await fetch(url, { method: 'DELETE' });
           
@@ -210,12 +206,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
 }
 
       // Backend URL
-      const cfg = vscode.workspace.getConfiguration();
-      const baseUrl = cfg.get<string>(
-        'thiCodingAssistant.backendUrl',
-        'http://10.10.240.8:30014'
-      );
-      const url = `${baseUrl}/chat`;
+      const url = `${getBackendBaseUrl()}/chat`;
 
       try {
         // Build prompt for LLM
