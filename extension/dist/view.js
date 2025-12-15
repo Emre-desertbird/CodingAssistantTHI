@@ -35,9 +35,29 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AssistantViewProvider = void 0;
 exports.setAssistantWebview = setAssistantWebview;
+exports.resetSessionHistory = resetSessionHistory;
 const vscode = __importStar(require("vscode"));
 const extension_1 = require("./extension");
 const bus_1 = require("./bus");
+// Session-scoped history: kept in-memory per VS Code session.
+// visibleHistory drives what the webview shows when it reloads.
+// contextHistory is what we send to the backend for conversation continuity.
+const visibleHistory = [];
+const contextHistory = [];
+const HISTORY_LIMIT = 50;
+const CONTEXT_LIMIT = 100;
+const recordVisible = (msg) => {
+    visibleHistory.push(msg);
+    if (visibleHistory.length > HISTORY_LIMIT) {
+        visibleHistory.splice(0, visibleHistory.length - HISTORY_LIMIT);
+    }
+};
+const recordContext = (msg) => {
+    contextHistory.push(msg);
+    if (contextHistory.length > CONTEXT_LIMIT) {
+        contextHistory.splice(0, contextHistory.length - CONTEXT_LIMIT);
+    }
+};
 class AssistantViewProvider {
     constructor(ctx) {
         this.ctx = ctx;
@@ -77,7 +97,7 @@ class AssistantViewProvider {
         (0, extension_1.setAssistantWebviewRef)(webview);
         const getBackendBaseUrl = () => {
             const cfg = vscode.workspace.getConfiguration();
-            const raw = cfg.get('thiCodingAssistant.backendUrl', 'http://10.10.240.8:30014') || '';
+            const raw = cfg.get('thiCodingAssistant.backendUrl', 'http://localhost:3000') || '';
             return raw.endsWith('/') ? raw.slice(0, -1) : raw;
         };
         const suggestionStore = new Map();
@@ -88,36 +108,26 @@ class AssistantViewProvider {
                 return;
             // 0) Load chat history from backend
             if (msg.type === 'load-history-request') {
-                try {
-                    const url = `${getBackendBaseUrl()}/history?limit=50`;
-                    const res = await fetch(url);
-                    const data = await res.json().catch(() => ({}));
-                    const history = (data?.history || []);
-                    webview.postMessage({
-                        type: 'load-history-response',
-                        history: history,
-                    });
-                }
-                catch (e) {
-                    console.error('Failed to load history:', e);
-                    webview.postMessage({
-                        type: 'load-history-response',
-                        history: [],
-                    });
-                }
+                const history = visibleHistory.slice(-HISTORY_LIMIT);
+                webview.postMessage({
+                    type: 'load-history-response',
+                    history,
+                });
                 return;
             }
             // 0.5) Clear chat history
             if (msg.type === 'clear-history-request') {
-                try {
-                    const url = `${getBackendBaseUrl()}/history`;
-                    await fetch(url, { method: 'DELETE' });
-                    vscode.window.showInformationMessage('Chat history cleared.');
+                const choice = await vscode.window.showInformationMessage('Clear chat history?', { modal: true }, 'Clear view only', 'Clear view and context');
+                if (!choice) {
+                    webview.postMessage({ type: 'clear-history-response', ok: false, clearedContext: false });
+                    return;
                 }
-                catch (e) {
-                    console.error('Failed to clear history:', e);
-                    vscode.window.showErrorMessage('Failed to clear chat history.');
+                const clearContext = choice === 'Clear view and context';
+                visibleHistory.length = 0;
+                if (clearContext) {
+                    contextHistory.length = 0;
                 }
+                webview.postMessage({ type: 'clear-history-response', ok: true, clearedContext: clearContext });
                 return;
             }
             // 1) Mode changes from UI
@@ -229,10 +239,20 @@ class AssistantViewProvider {
                         }
                     }
                 }
+                const userMsg = {
+                    id: msg.message?.id || `u-${Date.now()}`,
+                    role: 'user',
+                    text: promptForLLM,
+                    ts: Date.now(),
+                    mode,
+                };
+                recordVisible(userMsg);
+                recordContext(userMsg);
                 const payload = {
                     message: promptForLLM,
                     model: selectedModel,
                     mode,
+                    history: contextHistory.slice(-10),
                 };
                 if ((isSuggestionMode || isSummaryMode) && selectionRange) {
                     payload.context = {
@@ -268,16 +288,21 @@ class AssistantViewProvider {
                         replacementCode: suggestedCode,
                     });
                 }
+                const assistantMsg = {
+                    id: `a-${Date.now()}`,
+                    role: res.ok ? 'assistant' : 'system',
+                    text: replyText,
+                    ts: Date.now(),
+                    mode,
+                    suggestionId,
+                };
+                recordVisible(assistantMsg);
+                if (assistantMsg.role === 'assistant') {
+                    recordContext(assistantMsg);
+                }
                 webview.postMessage({
                     type: isSuggestionMode ? 'suggestion-receive' : 'chat-receive',
-                    message: {
-                        id: `a-${Date.now()}`,
-                        role: res.ok ? 'assistant' : 'system',
-                        text: replyText,
-                        ts: Date.now(),
-                        mode,
-                        suggestionId,
-                    },
+                    message: assistantMsg,
                 });
             }
             catch (e) {
@@ -299,5 +324,10 @@ exports.AssistantViewProvider = AssistantViewProvider;
 // Re-export used in extension.ts import (avoid circular import pitfalls)
 function setAssistantWebview(wv) {
     (0, extension_1.setAssistantWebviewRef)(wv);
+}
+// Reset all session-local history (used on deactivate/restart).
+function resetSessionHistory() {
+    visibleHistory.length = 0;
+    contextHistory.length = 0;
 }
 //# sourceMappingURL=view.js.map

@@ -167,6 +167,18 @@ const onMessage = (ev: MessageEvent) => {
     return;
   }
 
+  if (data?.type === 'clear-history-response') {
+    if (data.ok) {
+      const text = data.clearedContext
+        ? 'Chat cleared. Conversation context deleted.'
+        : 'Chat cleared from view. Context kept for this session.';
+      messages.value = [
+        { id: `c-${Date.now()}`, role: 'system', text, ts: Date.now() }
+      ];
+    }
+    return;
+  }
+
   if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
     const incoming = data.message as ChatMessage;
 
@@ -194,11 +206,6 @@ const clearChat = () => {
   vscode?.postMessage({
     type: 'clear-history-request',
   });
-  
-  // Clear UI
-  messages.value = [
-    { id: 'm1', role: 'assistant', text: 'Chat cleared. History has been deleted.', ts: Date.now() }
-  ];
 };
 
 

@@ -2,7 +2,7 @@ import os, re, requests
 from flask import Flask, jsonify, request
 from dotenv import load_dotenv
 from typing import Optional, Dict, List
-from chat_history import add_message, clear_history, get_history_for_context, format_history_for_llm, load_history
+from chat_history import format_history_for_llm
 
 # ------------------------------------------------------------
 # Flask Backend with Groq (Primary) integrating chat history.
@@ -60,15 +60,15 @@ def chat():
         if not user_message:
             return jsonify({"error": "Missing 'message' field"}), 400
 
-        # Add user message to history
-        add_message("user", user_message, mode)
-
-        # Build conversation context with history
-        history_messages = get_history_for_context(limit=10)
+        # Build conversation context with client-provided history (session-local)
+        history_messages = body.get("history", [])
+        if not isinstance(history_messages, list):
+            history_messages = []
+        history_messages = history_messages[-10:]
         messages_for_llm = []
 
         # Include previous conversation context
-        history_context = format_history_for_llm(history_messages[:-1])
+        history_context = format_history_for_llm(history_messages)
         if history_context:
             messages_for_llm.append({"role": "system", "content": history_context})
 
@@ -82,8 +82,6 @@ def chat():
         if not force_groq:
             ollama_result = call_ollama(messages_for_llm, model)
             if ollama_result["success"]:
-                # Add assistant response to history
-                add_message("assistant", ollama_result["response"], mode)
                 return jsonify({
                     "response": ollama_result["response"],
                     "source": "ollama",
@@ -94,7 +92,6 @@ def chat():
         # Fallback to Groq
         groq_result = call_groq(messages_for_llm, DEFAULT_FALLBACK_MODEL)
         if groq_result["success"]:
-            add_message("assistant", groq_result["response"], mode)
             return jsonify({
                 "response": groq_result["response"],
                 "source": "groq",
@@ -301,42 +298,6 @@ def list_models():
             "warning": "Ollama unavailable, using Groq fallback"
         })
     
-
-@app.route("/history", methods=["GET"])
-def get_history():
-    """
-    Retrieve chat history.
-    Optional query parameter: limit (default: 50)
-    """
-    try:
-        limit = request.args.get("limit", 50, type=int)
-        history = load_history()
-        
-        # Return only the last 'limit' messages
-        return jsonify({
-            "success": True,
-            "history": history[-limit:] if history else [],
-            "total": len(history)
-        })
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route("/history", methods=["DELETE"])
-def clear_chat_history():
-    """
-    Clear all chat history.
-    """
-    try:
-        clear_history()
-        return jsonify({
-            "success": True,
-            "message": "Chat history cleared."
-        })
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
 
 if __name__ == "__main__":
     # Run on all network interfaces for local and LAN access

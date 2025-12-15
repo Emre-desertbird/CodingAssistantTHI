@@ -72,6 +72,7 @@ async function activate(context) {
 function deactivate(context) {
     // Ensure managed pre-commit hook is cleaned up when the extension unloads
     void (0, bus_1.disablePrecommitOnDeactivate)(context);
+    (0, view_1.resetSessionHistory)();
 }
 let lastAssistantWebview;
 function setAssistantWebviewRef(wv) {

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { AssistantViewProvider, setAssistantWebview } from './view';
+import { AssistantViewProvider, resetSessionHistory, setAssistantWebview } from './view';
 import { disablePrecommitOnDeactivate, togglePreCommitHook } from './bus';
 
 export async function activate(context: vscode.ExtensionContext) {
@@ -49,6 +49,7 @@ export async function activate(context: vscode.ExtensionContext) {
 export function deactivate(context: vscode.ExtensionContext) {
   // Ensure managed pre-commit hook is cleaned up when the extension unloads
   void disablePrecommitOnDeactivate(context);
+  resetSessionHistory();
 }
 
 let lastAssistantWebview: vscode.Webview | undefined;
