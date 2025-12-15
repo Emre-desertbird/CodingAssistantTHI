@@ -313,7 +313,7 @@ function formatText(m: ChatMessage): string {
 
 <style scoped>
  .chat-card { display:flex; flex-direction:column; height:100%; margin:0 -8px; background:transparent; border:none; box-shadow:none; padding:0;}
- .chat-window { flex:1 1 auto; overflow:auto; padding:10px 0; display:flex; flex-direction:column; gap:10px; min-height:0 }
+ .chat-window { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:10px 10px; display:flex; flex-direction:column; gap:10px; min-height:0; box-sizing:border-box }
 
 .chat-row { display:flex; }
  .row-inner { display:flex; align-items:flex-end; gap:8px; width:100%; }
@@ -321,7 +321,7 @@ function formatText(m: ChatMessage): string {
  .row-inner.assistant { justify-content:flex-start; padding-right:16px; }
 .row-inner.center { margin: 0 auto; justify-content:center; }
 
- .bubble { padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.04); max-width:calc(100% - 40px); }
+ .bubble { padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.04); max-width:82%; display:inline-block; box-sizing:border-box; }
 .bubble.user { background:linear-gradient(135deg, rgba(0,128,255,0.22), rgba(0,128,255,0.12)); border:1px solid rgba(0,128,255,0.35); }
 .bubble.assistant { background:linear-gradient(135deg, rgba(100,255,160,0.22), rgba(100,255,160,0.12)); border:1px solid rgba(100,255,160,0.35); }
 .bubble.system { background:rgba(255,255,255,0.06); border:1px dashed rgba(255,255,255,0.15); }
@@ -329,6 +329,13 @@ function formatText(m: ChatMessage): string {
 .text { white-space:pre-wrap; line-height:1.35; font-size:13px; hyphens:auto; overflow-wrap:anywhere; word-break:break-word; }
 .text :deep(p), .text :deep(ul), .text :deep(ol), .text :deep(pre), .text :deep(blockquote), .text :deep(h1), .text :deep(h2), .text :deep(h3), .text :deep(h4), .text :deep(h5), .text :deep(h6) { margin: 0; padding: 0; }
 .text :deep(p + p), .text :deep(ul + p), .text :deep(ol + p), .text :deep(pre + p) { margin-top: 8px; }
+
+/* Ensure markdown blocks don’t overflow bubbles */
+.text :deep(*) { max-width: 100%; box-sizing: border-box; }
+.text :deep(pre) { background: rgba(0,0,0,0.20); border-radius:8px; padding:8px 10px; overflow-x:auto; white-space: pre; margin:8px 0; }
+.text :deep(code) { font-family: var(--vscode-editor-font-family, Consolas, monospace); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.text :deep(blockquote) { background: rgba(0,0,0,0.18); border-left: 4px solid rgba(255,255,255,0.25); padding:8px 10px; margin:8px 0; border-radius:8px; }
+.text :deep(ul), .text :deep(ol) { padding-left: 20px; }
 
 .chat-composer { flex:0 0 auto; display:flex; flex-direction:column; gap:6px; padding:8px 0; border-top:1px solid rgba(255,255,255,0.04); background:var(--vscode-editor-background); }
 .toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; position:relative; }
