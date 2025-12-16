@@ -2,6 +2,7 @@ import sys
 import os
 import subprocess
 import requests
+import json
 from typing import List, Tuple, Optional
 
 # --- Configuration ---
@@ -125,18 +126,39 @@ def should_review_file(file_path: str) -> Tuple[bool, str, int]:
     return True, "", token_count
 
 
+def write_results_to_file(status: str, message: str, issues: List[str] = None, warnings: List[str] = None) -> None:
+    """Write pre-commit results to JSON file for VS Code extension to read."""
+    try:
+        git_root = subprocess.run(
+            ['git', 'rev-parse', '--show-toplevel'],
+            capture_output=True, text=True, check=True
+        ).stdout.strip()
+        
+        results_file = os.path.join(git_root, '.vscode', 'precommit-results.json')
+        os.makedirs(os.path.dirname(results_file), exist_ok=True)
+        
+        results = {
+            "status": status,
+            "message": message,
+            "issues": issues or [],
+            "warnings": warnings or []
+        }
+        
+        with open(results_file, 'w', encoding='utf-8') as f:
+            json.dump(results, f, indent=2)
+    except Exception as e:
+        # Silently fail - don't block commit if we can't write results file
+        pass
+
 def main() -> int:
     # sys.argv[1:] contains the list of staged files because pass_filenames: true is set
-    staged_files = sys.argv[1:] 
-    
-    print("LLM Code Review (via Backend API) Starting...")
-    print("=" * 50)
-    print(f"Staged files: {len(staged_files)}")
+    staged_files = sys.argv[1:]
     
     # Filter files by extension and token count
     files_to_review = []
     skipped_files = []
     total_tokens = 0
+    warnings_list = []
     
     for file_path in staged_files:
         should_review, skip_reason, token_count = should_review_file(file_path)
@@ -146,48 +168,40 @@ def main() -> int:
         else:
             skipped_files.append((file_path, skip_reason))
     
+    # Log skipped files as warning
     if skipped_files:
-        print(f"\nSkipped {len(skipped_files)} file(s) (not code or too large):")
-        for fp, reason in skipped_files:
-            print(f"  - {fp}: {reason}")
+        skip_msg = f"Skipped {len(skipped_files)} file(s): " + ", ".join([f"{fp} ({reason})" for fp, reason in skipped_files[:3]])
+        if len(skipped_files) > 3:
+            skip_msg += f" ... and {len(skipped_files) - 3} more"
+        warnings_list.append(skip_msg)
     
     if not files_to_review:
-        print("\nNo code files to review. Commit allowed.")
+        write_results_to_file("OK", "No code files to review", warnings=warnings_list)
         return 0
-    
-    print(f"\nReviewing {len(files_to_review)} code file(s) (~{total_tokens} tokens total)...")
-    
+
     # Warn if total context is very large
     if total_tokens > MAX_TOTAL_TOKENS:
-        print(f"\n⚠️  WARNING: Total staged code size (~{total_tokens} tokens) exceeds")
-        print(f"    recommended limit ({MAX_TOTAL_TOKENS} tokens). LLM review may be incomplete or fail.")
-        print(f"    Consider committing in smaller batches or adjusting CAT_MAX_TOTAL_TOKENS.\n")
+        warn_msg = f"⚠️ Total staged code (~{total_tokens} tokens) exceeds limit ({MAX_TOTAL_TOKENS}). Review may be incomplete."
+        warnings_list.append(warn_msg)
 
-    total_issues = 0
+    all_issues = []
     
     for file_path in files_to_review:
-        print(f"Checking: {file_path}")
-        
         issues = send_file_to_api(file_path) 
         
         if issues and "CRITICAL HOOK FAILURE" in issues[0]:
-            # If the server is down, we must stop the commit immediately
+            # If the server is down, write error and block commit
+            write_results_to_file("FAILED", "Backend unavailable", ["CRITICAL: Code review backend is not reachable"], warnings_list)
             return 1
         
         if issues:
-            print(f"\n  FILE: {file_path}")
-            for issue in issues:
-                print(f"    ISSUE: {issue}")
-                total_issues += 1
+            all_issues.extend(issues)
     
-    print("=" * 50)
-
-    if total_issues > 0:
-        print(f"\nFound {total_issues} issue(s). Fix them before committing.")
-        print("Bypass: Toggle off pre-commit in CAT UI or use 'git commit --no-verify'")
+    if all_issues:
+        write_results_to_file("FAILED", f"Found {len(all_issues)} critical issue(s)", all_issues, warnings_list)
         return 1
     else:
-        print("\nReview OK. No issues found. Commit allowed.")
+        write_results_to_file("OK", "No critical issues found", warnings=warnings_list)
         return 0
 
 if __name__ == "__main__":

@@ -34,6 +34,10 @@ const recordContext = (msg: ChatMessage) => {
   }
 };
 
+// Track the last precommit result file modification to avoid duplicate messages
+let lastPrecommitResultMTime = 0;
+let precommitWatcher: vscode.FileSystemWatcher | null = null;
+
 export class AssistantViewProvider implements vscode.WebviewViewProvider {
   constructor(private readonly ctx: vscode.ExtensionContext) {}
 
@@ -142,6 +146,62 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     const savedPrecommit = this.ctx.workspaceState.get<boolean>('precommit.enabled');
     const precommitEnabled = savedPrecommit === undefined ? true : savedPrecommit;
     webview.postMessage({ type: 'precommit-status', enabled: precommitEnabled });
+
+    // Set up watcher for pre-commit results file
+    const setupPrecommitWatcher = () => {
+      const workspaceFolders = vscode.workspace.workspaceFolders;
+      if (!workspaceFolders) return;
+
+      const workspaceRoot = workspaceFolders[0].uri.fsPath;
+      const resultsFilePath = vscode.Uri.joinPath(
+        vscode.Uri.file(workspaceRoot),
+        '.vscode',
+        'precommit-results.json'
+      );
+
+      if (precommitWatcher) {
+        precommitWatcher.dispose();
+      }
+
+      precommitWatcher = vscode.workspace.createFileSystemWatcher(resultsFilePath.fsPath);
+
+      precommitWatcher.onDidChange(async () => {
+        try {
+          const fs = await vscode.workspace.fs.readFile(resultsFilePath);
+          const resultsText = new TextDecoder().decode(fs);
+          const results = JSON.parse(resultsText);
+          const stat = await vscode.workspace.fs.stat(resultsFilePath);
+          
+          // Only show if file was modified since last check (avoid duplicates)
+          if (stat.mtime > lastPrecommitResultMTime) {
+            lastPrecommitResultMTime = stat.mtime;
+            
+            if (results.status === 'OK') {
+              webview.postMessage({
+                type: 'precommit-complete',
+                status: 'success',
+                message: results.message,
+                warnings: results.warnings || []
+              });
+            } else if (results.status === 'FAILED') {
+              // Convert issues to fix format for display
+              const issues = results.issues || [];
+              webview.postMessage({
+                type: 'precommit-complete',
+                status: 'failed',
+                message: results.message,
+                issues: issues,
+                warnings: results.warnings || []
+              });
+            }
+          }
+        } catch (error) {
+          // Ignore parse errors
+        }
+      });
+    };
+
+    setupPrecommitWatcher();
 
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;

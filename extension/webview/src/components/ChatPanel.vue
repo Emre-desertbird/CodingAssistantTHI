@@ -284,6 +284,46 @@ const onMessage = (ev: MessageEvent) => {
     return;
   }
 
+  if (data?.type === 'precommit-complete') {
+    if (data.status === 'success') {
+      messages.value.push({
+        id: `precommit-success-${Date.now()}`,
+        role: 'system',
+        text: `✅ Pre-commit check passed: ${data.message}`,
+        ts: Date.now()
+      });
+    } else if (data.status === 'failed' && data.issues && data.issues.length > 0) {
+      // Show a summary message first
+      messages.value.push({
+        id: `precommit-summary-${Date.now()}`,
+        role: 'assistant',
+        text: `🚫 Pre-commit check failed: ${data.message}`,
+        ts: Date.now()
+      });
+      // Add individual issues as text messages
+      for (const issue of data.issues) {
+        messages.value.push({
+          id: `precommit-issue-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          role: 'system',
+          text: `⚠️ ${issue}`,
+          ts: Date.now()
+        });
+      }
+    }
+    // Show warnings if any
+    if (data.warnings && data.warnings.length > 0) {
+      for (const warning of data.warnings) {
+        messages.value.push({
+          id: `precommit-warning-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          role: 'system',
+          text: `ℹ️ ${warning}`,
+          ts: Date.now()
+        });
+      }
+    }
+    return;
+  }
+
   if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
     const incoming = data.message as ChatMessage;
 
