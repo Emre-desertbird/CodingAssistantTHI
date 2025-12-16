@@ -395,6 +395,7 @@ function formatText(m: ChatMessage): string {
 .source-badge { padding:4px 8px; border-radius:4px; font-size:11px; font-weight:500; }
 .source-badge.ollama { background:#4CAF50; color:white; }
 .source-badge.groq { background:#FF9800; color:white; }
+.source-badge.error { background:#F44336; color:white; }
 .source-badge.unknown { background:#9E9E9E; color:white; }
 
 .chat-row { display:flex; }
