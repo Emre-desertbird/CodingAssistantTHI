@@ -38,7 +38,7 @@ REVIEW_EXTENSIONS = os.getenv("CAT_REVIEW_EXTENSIONS", "").split(",") if os.gete
 REVIEW_EXTENSIONS = [ext.strip().lower() for ext in REVIEW_EXTENSIONS if ext.strip()]
 
 # Bypass mechanism:
-# 1. Toggle off in extension UI (removes .vscode/.llm-precommit-enabled marker)
+# 1. Toggle off in extension UI (sets git config `cat.precommit-enabled=false`)
 # 2. Use `git commit --no-verify` to skip all Git hooks including this one
 # ---------------------
 
