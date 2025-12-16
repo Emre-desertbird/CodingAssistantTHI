@@ -179,8 +179,32 @@ def code_review_endpoint():
     Uses Ollama (server/cluster) first, falls back to Groq (cloud) if unavailable.
     """
     try:
-        body = request.get_json(force=True)
+        try:
+            body = request.get_json(force=True)
+        except Exception as json_err:
+            app.logger.error(f"JSON parse error: {json_err}")
+            raw_body = request.get_data(as_text=True)
+            app.logger.error(f"Raw request body length: {len(raw_body)}")
+            app.logger.error(f"Raw body (first 500 chars): {raw_body[:500]}")
+            app.logger.error(f"Raw body repr: {repr(raw_body[:200])}")
+            app.logger.error(f"Content-Type: {request.content_type}")
+            return jsonify({"error": f"Invalid JSON: {str(json_err)}"}), 400
+        
+        app.logger.info(f"Received body keys: {list(body.keys())}")
+        app.logger.info(f"Has 'code_b64': {'code_b64' in body}")
+        
+        # Support both 'code' (direct) and 'code_b64' (base64-encoded from hook)
         code_content = body.get("code", "")
+        if not code_content and body.get("code_b64"):
+            import base64
+            try:
+                code_content = base64.b64decode(body["code_b64"]).decode('utf-8')
+                app.logger.info(f"Successfully decoded base64, content length: {len(code_content)}")
+            except Exception as b64_err:
+                app.logger.error(f"Base64 decode error: {b64_err}")
+                app.logger.error(f"code_b64 value (first 200 chars): {body['code_b64'][:200]}")
+                return jsonify({"error": f"Failed to decode code_b64: {str(b64_err)}"}), 400
+        
         file_path = body.get("path", "unspecified_file")
         review_instructions = body.get("review_instructions", "")
 

@@ -21,6 +21,9 @@ type ChatMessage = {
 const visibleHistory: ChatMessage[] = [];
 const contextHistory: ChatMessage[] = [];
 
+// Deduplicate pre-commit status forwards when fs.watch fires multiple events
+let lastPrecommitStatusRaw = '';
+
 const HISTORY_LIMIT = 50;
 const CONTEXT_LIMIT = 100;
 
@@ -706,6 +709,10 @@ export function resetSessionHistory() {
 async function forwardPrecommitStatusIfExists(statusFile: string, webview: vscode.Webview) {
   try {
     const buf = await fs.promises.readFile(statusFile, 'utf8');
+    if (buf === lastPrecommitStatusRaw) {
+      return; // duplicate event; ignore
+    }
+    lastPrecommitStatusRaw = buf;
     const data = JSON.parse(buf);
     if (data && data.event === 'started') {
       webview.postMessage({ type: 'precommit-started', files: Array.isArray(data.files) ? data.files : [] });

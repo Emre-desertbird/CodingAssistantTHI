@@ -10,9 +10,13 @@ def get_hook_script():
     """
     server_backend = os.getenv('SERVER_BACKEND', 'http://10.10.240.8:30015/code-review')
     local_backend = os.getenv('LOCAL_BACKEND', 'http://127.0.0.1:3000/code-review')
-    header = '# thiCodingAssistant managed pre-commit hook'
-    script = f"""#!/bin/sh
-{header}
+    
+    # Use regular string to avoid f-string escaping nightmares with shell commands
+    script = """#!/bin/sh
+# thiCodingAssistant managed pre-commit hook
+# Configuration (filled at runtime by backend)
+SERVER_BACKEND="PLACEHOLDER_SERVER_BACKEND"
+LOCAL_BACKEND="PLACEHOLDER_LOCAL_BACKEND"
 
 echo "[HOOK] Pre-commit hook starting..." >&2
 
@@ -43,12 +47,20 @@ STATUS_FILE="$STATUS_DIR/precommit.json"
 mkdir -p "$STATUS_DIR" 2>/dev/null || true
 
 # Emit 'started' event
-FILES_JSON=$(printf '%s\n' $STAGED_FILES | awk '{{printf (NR==1?"\"%s\"":" ,\"%s\""), $0}} END{{print ""}}')
-echo "{{\"event\":\"started\",\"files\":[ $FILES_JSON ]}}" > "$STATUS_FILE"
+FILES_JSON=""
+for F in $STAGED_FILES; do
+  F_ESC=$(printf '%s' "$F" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\"/g')
+  if [ -z "$FILES_JSON" ]; then
+    FILES_JSON="\\"$F_ESC\\""
+  else
+    FILES_JSON="$FILES_JSON ,\\"$F_ESC\\""
+  fi
+done
+echo "{\\"event\\":\\"started\\",\\"files\\\":[ $FILES_JSON ]}" > "$STATUS_FILE"
 
 if ! command -v curl >/dev/null 2>&1; then
   echo "[HOOK] Warning: curl not found. Allowing commit." >&2
-  echo "{{\"status\":\"OK\",\"warnings\":[\"curl not found; allowing commit\"]}}" > "$STATUS_FILE"
+  echo "{\\"status\\":\\"OK\\",\\"warnings\\":[\\"curl not found; allowing commit\\"]}" > "$STATUS_FILE"
   exit 0
 fi
 
@@ -59,28 +71,34 @@ for FILE in $STAGED_FILES; do
     echo "[HOOK] Warning: Could not read staged content for $FILE" >&2
     continue
   fi
-  # Escape JSON properly while preserving newlines
-  ESC_CONTENT=$(printf '%s' "$CONTENT" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\"/g' | awk '{{printf "%s\\n", $0}}' | tr -d '\\n')
-  PAYLOAD="{{\"code\":\"$ESC_CONTENT\",\"path\":\"$FILE\"}}"
-
-  RESP=$(curl -s -w "\n%{{http_code}}" -X POST "{server_backend}" -H "Content-Type: application/json" -d "$PAYLOAD" --connect-timeout 5 --max-time 45 2>&1)
+  # Encode content as base64 (Windows compatible)
+  CONTENT_B64=$(printf '%s' "$CONTENT" | base64 -w 0 2>/dev/null || printf '%s' "$CONTENT" | base64 | tr -d '\\r\\n')
+  FILE_ESC=$(printf '%s' "$FILE" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g')
+  
+  # Build JSON payload and pipe to curl (avoids shell quoting issues)
+  PAYLOAD="{\\"code_b64\\":\\"$CONTENT_B64\\",\\"path\\":\\"$FILE_ESC\\"}"
+  echo "$PAYLOAD" | curl -s -w "\\n%{http_code}" -X POST "$SERVER_BACKEND" -H "Content-Type: application/json" -d @- --connect-timeout 5 --max-time 45 > /tmp/precommit_resp_$$ 2>&1
+  RESP=$(cat /tmp/precommit_resp_$$)
+  rm -f /tmp/precommit_resp_$$
   CODE=$(echo "$RESP" | tail -n1)
   BODY=$(echo "$RESP" | sed '$d')
 
   if [ "$CODE" != "200" ]; then
     echo "[HOOK] Server backend unavailable, trying local..." >&2
-    RESP=$(curl -s -w "\n%{{http_code}}" -X POST "{local_backend}" -H "Content-Type: application/json" -d "$PAYLOAD" --connect-timeout 5 --max-time 45 2>&1)
+    echo "$PAYLOAD" | curl -s -w "\\n%{http_code}" -X POST "$LOCAL_BACKEND" -H "Content-Type: application/json" -d @- --connect-timeout 5 --max-time 45 > /tmp/precommit_resp_$$ 2>&1
+    RESP=$(cat /tmp/precommit_resp_$$)
+    rm -f /tmp/precommit_resp_$$
     CODE=$(echo "$RESP" | tail -n1)
     BODY=$(echo "$RESP" | sed '$d')
   fi
 
   if [ "$CODE" != "200" ]; then
     echo "[HOOK] Warning: Backend unavailable (HTTP $CODE). Allowing commit." >&2
-    echo "{{\"status\":\"OK\",\"warnings\":[\"Backend unavailable (HTTP $CODE); allowing commit\"]}}" > "$STATUS_FILE"
+    echo "{\\"status\\":\\"OK\\",\\"warnings\\":[\\"Backend unavailable (HTTP $CODE); allowing commit\\"]}" > "$STATUS_FILE"
     exit 0
   fi
 
-  echo "$BODY" | grep -E -q '"status"[[:space:]]*:[[:space:]]*"FAILED"'
+  echo "$BODY" | grep -E -q '\\"status\\"[[:space:]]*:[[:space:]]*\\"FAILED\\"'
   if [ $? -eq 0 ]; then
     echo "[HOOK] Blocking commit due to critical issues in $FILE" >&2
     echo "$BODY" >&2
@@ -90,7 +108,16 @@ for FILE in $STAGED_FILES; do
 done
 
 echo "[HOOK] Review OK. Allowing commit." >&2
-echo '{{"status":"OK"}}' > "$STATUS_FILE"
+echo "{\\"status\\":\\"OK\\"}" > "$STATUS_FILE"
 exit 0
 """
+    
+    # Substitute placeholders with actual backend URLs
+    script = script.replace('PLACEHOLDER_SERVER_BACKEND', server_backend)
+    script = script.replace('PLACEHOLDER_LOCAL_BACKEND', local_backend)
+    
+    # Ensure LF only (no CRLF) to avoid shell parsing issues on Windows Git Bash
+    script = script.replace('\r\n', '\n')
+    
     return Response(script, mimetype='text/plain')
+
