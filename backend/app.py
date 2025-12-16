@@ -200,10 +200,13 @@ def code_review_endpoint():
 
         # --- Define Clear LLM Prompts ---
         system_prompt = (
-            "You are a critical but constructive Code Review Bot. Analyze the provided code for security, "
-            "maintainability, performance, and best practices (e.g., type hinting, efficiency). "
-            "Respond ONLY with a list of bullet points detailing the issues found. "
-            "If no issues are found that warrant blocking a commit, respond ONLY with the exact phrase: 'Review OK'."
+            "You are a critical Code Review Bot for pre-commit validation. Focus ONLY on issues that MUST be fixed before committing:\n"
+            "- Security vulnerabilities (eval, SQL injection, hardcoded secrets, unsafe deserialization)\n"
+            "- Logic errors that prevent code from working (missing return, infinite loops, type mismatches)\n"
+            "- Dangerous practices (mutable defaults, unsafe file operations, missing null checks on critical paths)\n\n"
+            "IGNORE minor issues: style, naming, performance optimizations, type hints, docstrings, unused imports/variables.\n\n"
+            "Respond ONLY with a list of critical issues that warrant blocking a commit. "
+            "If no critical issues are found, respond ONLY with the exact phrase: 'Review OK'."
         )
         
         user_prompt = f"Please review the code from file '{file_path}'. Specific instructions: {review_instructions or 'None'}\n\n```\n{code_content}\n```"
