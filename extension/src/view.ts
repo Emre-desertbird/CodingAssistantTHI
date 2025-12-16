@@ -88,7 +88,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // If already resolved, return cached value
       if (resolvedBackendUrl) return resolvedBackendUrl;
 
-      const serverBackend = 'http://10.10.240.8:30015';
+      const serverBackend = 'http://10.10.240.8:3001566';
       const localBackend = 'http://localhost:3000';
 
       // Try server backend first with 3-second timeout
@@ -129,13 +129,19 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       string,
       {
         documentUri: string;
-        range: vscode.Range;
-        replacementCode: string;
+        lineNumber: number;
+        replacement: string;
+        originalCode?: string;
       }
     >();
 
     // Wire centralized messaging (handles pre-commit toggle, etc.)
     wireWebviewMessaging(webview, this.ctx);
+
+    // Inform webview of current pre-commit toggle state (default true)
+    const savedPrecommit = this.ctx.workspaceState.get<boolean>('precommit.enabled');
+    const precommitEnabled = savedPrecommit === undefined ? true : savedPrecommit;
+    webview.postMessage({ type: 'precommit-status', enabled: precommitEnabled });
 
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
@@ -147,6 +153,128 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
           type: 'load-history-response',
           history,
         });
+        return;
+      }
+
+      // 0.4) Manual code review of entire current file
+      if (msg.type === 'manual-review-request') {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) {
+          webview.postMessage({
+            type: 'manual-review-response',
+            message: {
+              id: `s-${Date.now()}`,
+              role: 'system',
+              text: '⚠️ No active editor. Please open a file to review.',
+              ts: Date.now()
+            }
+          });
+          return;
+        }
+
+        const code = editor.document.getText();
+        const fileName = editor.document.fileName;
+        const documentUri = editor.document.uri.toString();
+        
+        if (!code.trim()) {
+          webview.postMessage({
+            type: 'manual-review-response',
+            message: {
+              id: `s-${Date.now()}`,
+              role: 'system',
+              text: '⚠️ File is empty.',
+              ts: Date.now()
+            }
+          });
+          return;
+        }
+
+        const baseUrl = await getBackendBaseUrl();
+        const url = `${baseUrl}/review-selection`;
+
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code: code,
+              path: fileName
+            })
+          });
+
+          const data: any = await res.json().catch(() => ({}));
+          
+          if (data.status === 'OK') {
+            webview.postMessage({
+              type: 'manual-review-response',
+              message: {
+                id: `a-${Date.now()}`,
+                role: 'assistant',
+                text: '✅ **Perfect!** No critical issues found. Your code looks great!',
+                ts: Date.now()
+              }
+            });
+          } else if (data.status === 'NEEDS_FIXES' && data.fixes) {
+            // Store fixes for apply/deny actions
+            for (const fix of data.fixes) {
+              const fixId = `fix-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+              suggestionStore.set(fixId, {
+                documentUri,
+                lineNumber: fix.line - 1, // Convert to 0-indexed
+                replacement: fix.fix,
+                originalCode: undefined // Will be set by the UI if needed
+              });
+            }
+
+            // Send fixes to UI with proper formatting
+            const source = data.source || 'unknown';
+            const model = data.model || '';
+            const sourceInfo = source !== 'unknown' ? `_Reviewed by ${model} (${source})_` : '';
+
+            webview.postMessage({
+              type: 'manual-review-response',
+              fixes: data.fixes.map((fix: any, idx: number) => ({
+                id: Array.from(suggestionStore.keys())[idx],
+                line: fix.line,
+                type: fix.type,
+                why: fix.why,
+                fix: fix.fix
+              })),
+              sourceInfo: sourceInfo,
+              fixCount: data.fixes.length
+            });
+          } else if (data.error) {
+            webview.postMessage({
+              type: 'manual-review-response',
+              message: {
+                id: `s-${Date.now()}`,
+                role: 'system',
+                text: `❌ Review failed: ${data.error}`,
+                ts: Date.now()
+              }
+            });
+          } else {
+            webview.postMessage({
+              type: 'manual-review-response',
+              message: {
+                id: `s-${Date.now()}`,
+                role: 'system',
+                text: '❓ Unexpected response from backend',
+                ts: Date.now()
+              }
+            });
+          }
+        } catch (e: any) {
+          webview.postMessage({
+            type: 'manual-review-response',
+            message: {
+              id: `s-${Date.now()}`,
+              role: 'system',
+              text: `❌ Review request failed: ${e?.message || String(e)}`,
+              ts: Date.now()
+            }
+          });
+        }
         return;
       }
 
@@ -287,12 +415,13 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
           return;
         }
 
+        const line = editor.document.lineAt(record.lineNumber);
         await editor.edit((editBuilder) => {
-          editBuilder.replace(record.range, record.replacementCode);
+          editBuilder.replace(line.range, record.replacement);
         });
 
         suggestionStore.delete(suggestionId);
-        vscode.window.showInformationMessage('Suggestion applied.');
+        vscode.window.showInformationMessage('Fix applied successfully.');
         return;
       }
 
@@ -438,8 +567,8 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
 
           suggestionStore.set(suggestionId, {
             documentUri,
-            range: selectionRange,
-            replacementCode: suggestedCode,
+            lineNumber: selectionRange.start.line,
+            replacement: suggestedCode,
           });
         }
 
