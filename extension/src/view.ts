@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { setAssistantWebviewRef } from './extension';
 import { wireWebviewMessaging } from './bus';
+import * as cp from 'child_process';
 
 type ChatMessage = {
   id: string;
@@ -146,67 +147,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     const savedPrecommit = this.ctx.workspaceState.get<boolean>('precommit.enabled');
     const precommitEnabled = savedPrecommit === undefined ? true : savedPrecommit;
     webview.postMessage({ type: 'precommit-status', enabled: precommitEnabled });
-
-    // Set up watcher for pre-commit results file (fire on create/change and on load)
-    const setupPrecommitWatcher = () => {
-      const workspaceFolders = vscode.workspace.workspaceFolders;
-      if (!workspaceFolders) return;
-
-      const workspaceRoot = workspaceFolders[0].uri.fsPath;
-      const resultsFileUri = vscode.Uri.joinPath(
-        vscode.Uri.file(workspaceRoot),
-        '.vscode',
-        'precommit-results.json'
-      );
-
-      if (precommitWatcher) {
-        precommitWatcher.dispose();
-      }
-
-      const pattern = new vscode.RelativePattern(workspaceRoot, '.vscode/precommit-results.json');
-      precommitWatcher = vscode.workspace.createFileSystemWatcher(pattern);
-
-      const publishResults = async () => {
-        try {
-          const stat = await vscode.workspace.fs.stat(resultsFileUri);
-          // Only show if file was modified since last check (avoid duplicates)
-          if (stat.mtime <= lastPrecommitResultMTime) return;
-
-          const fs = await vscode.workspace.fs.readFile(resultsFileUri);
-          const resultsText = new TextDecoder().decode(fs);
-          const results = JSON.parse(resultsText);
-          lastPrecommitResultMTime = stat.mtime;
-
-          if (results.status === 'OK') {
-            webview.postMessage({
-              type: 'precommit-complete',
-              status: 'success',
-              message: results.message,
-              warnings: results.warnings || []
-            });
-          } else if (results.status === 'FAILED') {
-            const issues = results.issues || [];
-            webview.postMessage({
-              type: 'precommit-complete',
-              status: 'failed',
-              message: results.message,
-              issues,
-              warnings: results.warnings || []
-            });
-          }
-        } catch (error) {
-          // Ignore parse errors / missing file
-        }
-      };
-
-      precommitWatcher.onDidCreate(publishResults);
-      precommitWatcher.onDidChange(publishResults);
-
-      // Also read once on load so users see results even if file already exists
-      void publishResults();
-    };
-
-    setupPrecommitWatcher();
+    // Pre-commit hook is set up via setupPrecommitHook()
+    // Results are written to .vscode/precommit-results.json but we don't display them in chat
+    // The hook itself provides feedback via terminal output
 
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;

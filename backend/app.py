@@ -200,13 +200,23 @@ def code_review_endpoint():
 
         # --- Define Clear LLM Prompts ---
         system_prompt = (
-            "You are a critical Code Review Bot for pre-commit validation. Focus ONLY on issues that MUST be fixed before committing:\n"
-            "- Security vulnerabilities (eval, SQL injection, hardcoded secrets, unsafe deserialization)\n"
-            "- Logic errors that prevent code from working (missing return, infinite loops, type mismatches)\n"
-            "- Dangerous practices (mutable defaults, unsafe file operations, missing null checks on critical paths)\n\n"
-            "IGNORE minor issues: style, naming, performance optimizations, type hints, docstrings, unused imports/variables.\n\n"
-            "Respond ONLY with a list of critical issues that warrant blocking a commit. "
-            "If no critical issues are found, respond ONLY with the exact phrase: 'Review OK'."
+            "You are a critical Code Review Bot for pre-commit validation. Focus ONLY on issues that would BREAK the code or introduce SEVERE security vulnerabilities:\n\n"
+            "BLOCK ONLY for:\n"
+            "- Syntax errors that prevent code from running\n"
+            "- Hardcoded credentials/API keys/passwords in plain text\n"
+            "- eval() or exec() on user input\n"
+            "- SQL injection (raw string concatenation in queries)\n"
+            "- Infinite loops with no break condition\n"
+            "- Missing critical return statements that cause crashes\n\n"
+            "IGNORE everything else including:\n"
+            "- HTTP vs HTTPS (unless credentials are exposed)\n"
+            "- Missing error handling\n"
+            "- Performance issues\n"
+            "- Best practices and style\n"
+            "- Potential issues that might happen under edge cases\n"
+            "- Type safety and validation\n\n"
+            "Respond ONLY with a brief list of BREAKING issues. "
+            "If no BREAKING issues are found, respond ONLY with the exact phrase: 'Review OK'."
         )
         
         user_prompt = f"Please review the code from file '{file_path}'. Specific instructions: {review_instructions or 'None'}\n\n```\n{code_content}\n```"
