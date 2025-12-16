@@ -80,10 +80,49 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     // Expose this webview so commands can post messages to it
     setAssistantWebviewRef(webview);
 
-    const getBackendBaseUrl = (): string => {
-      const cfg = vscode.workspace.getConfiguration();
-      const raw = cfg.get<string>('thiCodingAssistant.backendUrl', 'http://localhost:3000') || '';
-      return raw.endsWith('/') ? raw.slice(0, -1) : raw;
+    // Try server backend first, then fall back to local
+    let resolvedBackendUrl: string | null = null;
+    let backendStatus: 'server' | 'local' | 'offline' = 'offline';
+
+    const getBackendBaseUrl = async (): Promise<string> => {
+      // If already resolved, return cached value
+      if (resolvedBackendUrl) return resolvedBackendUrl;
+
+      const serverBackend = 'http://10.10.240.8:30015';
+      const localBackend = 'http://localhost:3000';
+
+      // Try server backend first with 2-second timeout
+      try {
+        const serverTimeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Timeout')), 2000)
+        );
+        await Promise.race([
+          fetch(`${serverBackend}/health`, { method: 'GET' }),
+          serverTimeoutPromise
+        ]);
+        resolvedBackendUrl = serverBackend;
+        backendStatus = 'server';
+        return serverBackend;
+      } catch (e) {
+        // Server unavailable or timed out, try local
+        try {
+          const localTimeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Timeout')), 2000)
+          );
+          await Promise.race([
+            fetch(`${localBackend}/health`, { method: 'GET' }),
+            localTimeoutPromise
+          ]);
+          resolvedBackendUrl = localBackend;
+          backendStatus = 'local';
+          return localBackend;
+        } catch (e2) {
+          // Both failed, use local as default but mark as offline
+          resolvedBackendUrl = localBackend;
+          backendStatus = 'offline';
+          return localBackend;
+        }
+      }
     };
 
     const suggestionStore = new Map<
@@ -143,7 +182,8 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         );
 
         try {
-          const url = `${getBackendBaseUrl()}/models`;
+          const baseUrl = await getBackendBaseUrl();
+          const url = `${baseUrl}/models`;
           const fetchPromise = fetch(url, { method: 'GET' });
           const res = await Promise.race([fetchPromise, timeoutPromise]);
           const data: any = await (res as Response).json().catch(() => ({}));
@@ -153,17 +193,32 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
             models: data.models || [],
             source: data.source || 'unknown',
             default: data.default || '',
-            warning: data.warning || ''
+            warning: data.warning || (backendStatus === 'local' ? '(Using local backend - developer mode)' : '')
           });
         } catch (e) {
-          // Backend unreachable or timed out - fallback to Qwen via Groq
-          webview.postMessage({
-            type: 'models-loaded',
-            models: [{ name: 'qwen/qwen3-32b', parameter_size: 'via Groq' }],
-            source: 'groq',
-            default: 'qwen/qwen3-32b',
-            warning: 'Backend unavailable. Using Qwen via Groq API. Click refresh to retry.'
-          });
+          // Backend unreachable or timed out
+          if (backendStatus === 'offline') {
+            // Both backends failed - show error
+            const errorMsg = (e as Error)?.message || String(e);
+            const warningMessage = `❌ CAT Backend Unavailable\n\nError: ${errorMsg}\n\nPlease contact: Raviteja.Boddu@thi.de with this error message.`;
+
+            webview.postMessage({
+              type: 'models-loaded',
+              models: [],
+              source: 'error',
+              default: '',
+              warning: warningMessage
+            });
+          } else {
+            // Only server failed, local is working - fallback to Qwen via Groq
+            webview.postMessage({
+              type: 'models-loaded',
+              models: [{ name: 'qwen/qwen3-32b', parameter_size: 'via Groq' }],
+              source: 'groq',
+              default: 'qwen/qwen3-32b',
+              warning: 'Server backend unavailable. Using Qwen via Groq API (Ollama only available on Kubernetes cluster). Click refresh to retry.'
+            });
+          }
         }
         return;
       }
@@ -266,8 +321,9 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
   return;
 }
 
-      // Backend URL
-      const url = `${getBackendBaseUrl()}/chat`;
+      // Backend URL (resolve async)
+      const baseUrl = await getBackendBaseUrl();
+      const url = `${baseUrl}/chat`;
 
       try {
         // Build prompt for LLM
