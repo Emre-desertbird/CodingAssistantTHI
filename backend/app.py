@@ -25,7 +25,7 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama-service.model-hosting.svc.cl
 # Default models
 DEFAULT_OLLAMA_MODEL = os.getenv("DEFAULT_OLLAMA_MODEL", "qwen2.5-coder:7b")
 DEFAULT_FALLBACK_MODEL = os.getenv("DEFAULT_FALLBACK_MODEL", "qwen/qwen3-32b")
-DEFAULT_GROQ_MODEL = os.getenv("DEFAULT_GROQ_MODEL", "mixtral-8x7b-32768")
+DEFAULT_GROQ_MODEL = os.getenv("DEFAULT_GROQ_MODEL", "llama-3.1-8b-instant")
 
 # Timeout for Ollama requests (seconds)
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "30"))
@@ -92,7 +92,7 @@ def chat():
             return jsonify({
                 "response": groq_result["response"],
                 "source": "groq",
-                "model": model or DEFAULT_FALLBACK_MODEL,
+                "model": DEFAULT_FALLBACK_MODEL,
                 "fallback_reason": ollama_result.get("error") if not force_groq else "forced"
             })
         
@@ -262,7 +262,7 @@ def ollama_status():
 def list_models():
     """List all available models from Ollama (with Groq fallback in case of Ollama failure)."""
     try:
-        response = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5)
+        response = requests.get(f"{OLLAMA_URL}/api/tags", timeout=OLLAMA_TIMEOUT)
         if response.status_code == 200:
             models_data = response.json().get("models", [])
             models = []
@@ -282,17 +282,17 @@ def list_models():
             # Fallback: return Groq as only option
             return jsonify({
                 "source": "groq",
-                "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "groq"}],
+                "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "qwen"}],
                 "default": DEFAULT_FALLBACK_MODEL,
-                "warning": "Ollama unavailable, using Groq fallback"
+                "warning": "Using Qwen via Groq API (local Ollama unavailable)"
             })
     except Exception as e:
         # Fallback: return Groq as only option
         return jsonify({
             "source": "groq",
-            "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "groq"}],
+            "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "qwen"}],
             "default": DEFAULT_FALLBACK_MODEL,
-            "warning": "Ollama unavailable, using Groq fallback"
+            "warning": "Using Qwen via Groq API (local Ollama unavailable)"
         })
     
 

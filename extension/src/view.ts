@@ -136,6 +136,38 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         return;
       }
 
+      // 0.75) Fetch available models (with timeout fallback)
+      if (msg.type === 'fetch-models') {
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Timeout')), 3000)
+        );
+
+        try {
+          const url = `${getBackendBaseUrl()}/models`;
+          const fetchPromise = fetch(url, { method: 'GET' });
+          const res = await Promise.race([fetchPromise, timeoutPromise]);
+          const data: any = await (res as Response).json().catch(() => ({}));
+
+          webview.postMessage({
+            type: 'models-loaded',
+            models: data.models || [],
+            source: data.source || 'unknown',
+            default: data.default || '',
+            warning: data.warning || ''
+          });
+        } catch (e) {
+          // Backend unreachable or timed out - fallback to Qwen via Groq
+          webview.postMessage({
+            type: 'models-loaded',
+            models: [{ name: 'qwen/qwen3-32b', parameter_size: 'via Groq' }],
+            source: 'groq',
+            default: 'qwen/qwen3-32b',
+            warning: 'Backend unavailable. Using Qwen via Groq API. Click refresh to retry.'
+          });
+        }
+        return;
+      }
+
       // 1) Mode changes from UI
       if (msg.type === 'mode-action') {
         const newMode = msg.mode as string;
