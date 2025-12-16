@@ -10,6 +10,7 @@ interface ChatMessage {
   ts?: number;
   mode?: string;
   suggestionId?: string;
+  suggestionHandled?: boolean;
   fixItem?: {
     line: number;
     type: string;
@@ -182,13 +183,20 @@ function applySuggestion(id: string) {
     type: 'suggestion-apply',
     suggestionId: id,
   });
-
-  // Remove suggestion or fix items by id
-  messages.value = messages.value.filter(m => m.id !== id && m.suggestionId !== id);
+  
+  // Mark suggestion as handled to hide buttons
+  const msg = messages.value.find(m => m.suggestionId === id);
+  if (msg) {
+    msg.suggestionHandled = true;
+  }
 }
 
 function denySuggestion(id: string) {
-  messages.value = messages.value.filter(m => m.id !== id && m.suggestionId !== id);
+  // Mark suggestion as handled to hide buttons
+  const msg = messages.value.find(m => m.suggestionId === id);
+  if (msg) {
+    msg.suggestionHandled = true;
+  }
 }
 
 const onMessage = (ev: MessageEvent) => {
@@ -408,7 +416,7 @@ function formatText(m: ChatMessage): string {
 
     <!-- Extra controls for Get Suggestion results -->
     <div
-      v-if="m.mode === 'get-suggestions' && m.suggestionId"
+      v-if="m.mode === 'get-suggestions' && m.suggestionId && !m.suggestionHandled"
       class="suggestion-actions"
     >
       <button class="suggestion-btn apply" @click="applySuggestion(m.suggestionId)">

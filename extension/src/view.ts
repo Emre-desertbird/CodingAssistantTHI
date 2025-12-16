@@ -137,8 +137,21 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         lineNumber: number;
         replacement: string;
         originalCode?: string;
+        selectionRange?: {
+          start: { line: number; character: number };
+          end: { line: number; character: number };
+        };
       }
     >();
+
+    // Helper function to strip markdown code blocks
+    const stripMarkdownCodeBlocks = (text: string): string => {
+      // Remove markdown code blocks (```language ... ```)
+      return text
+        .replace(/^```[\s\S]*?\n/m, '') // Remove opening fence with optional language
+        .replace(/\n```$/m, '') // Remove closing fence
+        .trim();
+    };
 
     // Wire centralized messaging (handles pre-commit toggle, etc.)
     wireWebviewMessaging(webview, this.ctx);
@@ -423,12 +436,18 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
           return;
         }
 
-        const line = editor.document.lineAt(record.lineNumber);
+        // Use full selection range if available, otherwise fall back to single line
+        const replaceRange = record.selectionRange
+          ? new vscode.Range(
+              new vscode.Position(record.selectionRange.start.line, record.selectionRange.start.character),
+              new vscode.Position(record.selectionRange.end.line, record.selectionRange.end.character)
+            )
+          : editor.document.lineAt(record.lineNumber).range;
+
         await editor.edit((editBuilder) => {
-          editBuilder.replace(line.range, record.replacement);
+          editBuilder.replace(replaceRange, record.replacement);
         });
 
-        suggestionStore.delete(suggestionId);
         vscode.window.showInformationMessage('Fix applied successfully.');
         return;
       }
@@ -500,10 +519,12 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
                 'You are a coding assistant. The user has selected a fragment of code from their file. ' +
                 'Improve this code while keeping the behavior the same. ' +
                 'Make it more readable, idiomatic, and robust. ' +
-                'Return ONLY the improved code for the selected section, no explanations, no markdown.\n\n' +
+                '\n\nIMPORTANT: Return ONLY the exact code replacement for the selected section. ' +
+                'Do NOT include function signatures, decorators, or any wrapper code. ' +
+                'Do NOT include any explanations, markdown, code blocks, or comments.\n\n' +
                 'Consider the context of the entire file.\n\n' +
-                'Full file content:\n' + fullFileContent + '\n' +
-                'Selected code:\n' + selectionCode;
+                'Full file content:\n' + fullFileContent + '\n\n' +
+                'Selected code to improve:\n' + selectionCode;
             }
           } else if (isSummaryMode) {
             // Code summary mode
@@ -576,14 +597,21 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
         let suggestionId: string | undefined;
         if (isSuggestionMode && selectionRange && documentUri && res.ok) {
           suggestionId = `sg-${Date.now()}`;
-          const suggestedCode: string =
+          let suggestedCode: string =
             (typeof data?.suggestedCode === 'string' && data.suggestedCode) ||
             replyText; // fallback: treat reply as code
+
+          // Strip markdown code blocks if present
+          suggestedCode = stripMarkdownCodeBlocks(suggestedCode);
 
           suggestionStore.set(suggestionId, {
             documentUri,
             lineNumber: selectionRange.start.line,
             replacement: suggestedCode,
+            selectionRange: {
+              start: { line: selectionRange.start.line, character: selectionRange.start.character },
+              end: { line: selectionRange.end.line, character: selectionRange.end.character },
+            },
           });
         }
 
