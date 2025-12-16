@@ -3,6 +3,9 @@ import { setAssistantWebviewRef } from './extension';
 import { wireWebviewMessaging } from './bus';
 import * as cp from 'child_process';
 
+const SERVER_BACKEND = 'http://10.10.240.8:30015';
+const LOCAL_BACKEND = 'http://localhost:3000';
+
 type ChatMessage = {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -93,21 +96,18 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // If already resolved, return cached value
       if (resolvedBackendUrl) return resolvedBackendUrl;
 
-      const serverBackend = 'http://10.10.240.8:30015';
-      const localBackend = 'http://localhost:3000';
-
       // Try server backend first with 3-second timeout
       try {
         const serverTimeoutPromise = new Promise((_, reject) =>
           setTimeout(() => reject(new Error('Timeout')), 3000)
         );
         await Promise.race([
-          fetch(`${serverBackend}/health`, { method: 'GET' }),
+          fetch(`${SERVER_BACKEND}/health`, { method: 'GET' }),
           serverTimeoutPromise
         ]);
-        resolvedBackendUrl = serverBackend;
+        resolvedBackendUrl = SERVER_BACKEND;
         backendStatus = 'server';
-        return serverBackend;
+        return SERVER_BACKEND;
       } catch (e) {
         // Server unavailable or timed out, try local
         try {
@@ -115,17 +115,17 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
             setTimeout(() => reject(new Error('Timeout')), 3000)
           );
           await Promise.race([
-            fetch(`${localBackend}/health`, { method: 'GET' }),
+            fetch(`${LOCAL_BACKEND}/health`, { method: 'GET' }),
             localTimeoutPromise
           ]);
-          resolvedBackendUrl = localBackend;
+          resolvedBackendUrl = LOCAL_BACKEND;
           backendStatus = 'local';
-          return localBackend;
+          return LOCAL_BACKEND;
         } catch (e2) {
           // Both failed, use local as default but mark as offline
-          resolvedBackendUrl = localBackend;
+          resolvedBackendUrl = LOCAL_BACKEND;
           backendStatus = 'offline';
-          return localBackend;
+          return LOCAL_BACKEND;
         }
       }
     };
@@ -345,8 +345,35 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
             warning: data.warning || (backendStatus === 'local' ? '(Using local backend - developer mode)' : '')
           });
         } catch (e) {
-          // Backend unreachable or timed out
-          if (backendStatus === 'offline') {
+          // Re-check current backend status to provide accurate error message
+          // (status may have changed since initial resolution)
+          let currentStatus: 'server' | 'local' | 'offline' = backendStatus;
+
+          try {
+            const serverTimeoutPromise = new Promise((_, reject) =>
+              setTimeout(() => reject(new Error('Timeout')), 1000)
+            );
+            await Promise.race([
+              fetch(`${SERVER_BACKEND}/health`, { method: 'GET' }),
+              serverTimeoutPromise
+            ]);
+            currentStatus = 'server';
+          } catch {
+            try {
+              const localTimeoutPromise = new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('Timeout')), 1000)
+              );
+              await Promise.race([
+                fetch(`${LOCAL_BACKEND}/health`, { method: 'GET' }),
+                localTimeoutPromise
+              ]);
+              currentStatus = 'local';
+            } catch {
+              currentStatus = 'offline';
+            }
+          }
+
+          if (currentStatus === 'offline') {
             // Both backends failed - show user-friendly error
             const errorRaw = (e as Error)?.message || 'Connection failed';
             const timestamp = new Date().toISOString();
