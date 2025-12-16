@@ -66,11 +66,20 @@ def send_file_to_api(file_path: str) -> List[str]:
     """Reads the staged file content and sends it to the Flask API endpoint."""
     try:
         # Get the staged content of the file
+        # Explicitly decode as UTF-8 to avoid Windows cp1252 decode errors
         result = subprocess.run(
             ['git', 'show', f':{file_path}'],
-            capture_output=True, text=True, check=True
+            capture_output=True, text=True, encoding='utf-8', errors='ignore', check=True
         )
         code_content = result.stdout
+
+        # Fallback: if staged blob decoding resulted in empty string, try working tree content
+        if not code_content.strip() and os.path.exists(file_path):
+            try:
+                with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                    code_content = f.read()
+            except Exception:
+                pass
         
         # We must use 'git show' to get the staged content, 
         # not open() which only reads the working directory content.
@@ -83,11 +92,16 @@ def send_file_to_api(file_path: str) -> List[str]:
 
         ok, response, err = post_code_review(payload)
         if not ok or response is None:
-            print("\nCRITICAL ERROR: Code review backend not reachable.")
+            # Differentiate between unreachable backend and reachable-but-error cases
+            print("\nPre-commit LLM review request failed.")
             if err:
                 print(err)
-            print("Ensure a backend is reachable (server or local 'app.py').")
-            return ["CRITICAL HOOK FAILURE: Code review backend is not reachable."]
+            # Treat as a critical hook failure only when the backend is unreachable
+            if response is None:
+                print("Ensure a backend is reachable (server or local 'app.py').")
+                return ["CRITICAL HOOK FAILURE: Code review backend is not reachable."]
+            # If we got a non-200 response, surface it as a normal issue to block the commit with details
+            return [f"Backend error {response.status_code}: {response.text[:200]}"]
 
         result = response.json()
         if result.get("status") == "FAILED":
