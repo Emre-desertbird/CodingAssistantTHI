@@ -410,6 +410,9 @@ def health():
     """Health check endpoint for Kubernetes probes."""
     return jsonify({"status": "healthy"}), 200
 
+from hooks import hooks_bp
+app.register_blueprint(hooks_bp)
+
 @app.route("/ollama/status", methods=["GET"])
 def ollama_status():
     """Check if Ollama is reachable and list available models."""
@@ -464,4 +467,7 @@ def list_models():
 
 if __name__ == "__main__":
     # Run on all network interfaces for local and LAN access
-    app.run(host="0.0.0.0", port=3000, debug=True)
+    # Make port configurable to avoid conflicts; disable reloader on Windows
+    port = int(os.getenv("PORT", os.getenv("BACKEND_PORT", "3000")))
+    debug = os.getenv("FLASK_DEBUG", "0") == "1"
+    app.run(host="0.0.0.0", port=port, debug=debug, use_reloader=False, threaded=True)

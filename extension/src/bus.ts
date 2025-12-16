@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as cp from 'child_process';
+import { SERVER_BACKEND, LOCAL_BACKEND } from './config';
 
 interface Suggestion {
   id: string;
@@ -48,8 +49,13 @@ export function wireWebviewMessaging(webview: vscode.Webview, ctx: vscode.Extens
         }
         break;
       case 'toggle-precommit':
-        await togglePreCommitHook(msg.enabled, ctx);
-        webview.postMessage({ type: 'status', message: `Pre-commit ${msg.enabled ? 'enabled' : 'disabled'}` } as ToWebview);
+        try {
+          await togglePreCommitHook(msg.enabled, ctx, ctx.extensionPath);
+          webview.postMessage({ type: 'status', message: `Pre-commit ${msg.enabled ? 'enabled' : 'disabled'}` } as ToWebview);
+        } catch (e) {
+          vscode.window.showWarningMessage('Coding Assistant: backend error; extension may be degraded');
+          webview.postMessage({ type: 'status', message: 'Backend error; extension degraded' } as ToWebview);
+        }
         break;
     }
   }, undefined, ctx.subscriptions);
@@ -68,7 +74,7 @@ async function applyAllSampleEdit() {
 
 const HOOK_HEADER = '# thiCodingAssistant managed pre-commit hook';
 
-export async function togglePreCommitHook(enabled: boolean, ctx: vscode.ExtensionContext) {
+export async function togglePreCommitHook(enabled: boolean, ctx: vscode.ExtensionContext, extensionPath: string) {
   const workspaceRoot = getWorkspaceRoot();
   if (!workspaceRoot) return;
   const gitRoot = await findGitRoot(workspaceRoot);
@@ -82,6 +88,7 @@ export async function togglePreCommitHook(enabled: boolean, ctx: vscode.Extensio
     return;
   }
   const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
+
   try {
     if (enabled) {
       await enableManagedHook({ rootPath: gitRoot, hookPath });
@@ -127,12 +134,8 @@ export async function disablePrecommitOnDeactivate(ctx: vscode.ExtensionContext)
   if (!gitRoot) return;
   const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
   await disableManagedHook({ hookPath });
-  // Explicitly disable for the repo so no lingering checks occur post-close
-  try {
-    await runGitCommand(gitRoot, ['config', 'cat.precommit-enabled', 'false']);
-  } catch {
-    // Best effort; ignore errors
-  }
+  // Do not change user's saved preference in workspaceState or repo config here.
+  // We only remove the hook temporarily; activation restores based on last choice.
 }
 
 function getWorkspaceRoot(): string | undefined {
@@ -186,13 +189,13 @@ async function runGitCommand(rootPath: string, args: string[]): Promise<void> {
 }
 
 async function enableManagedHook(opts: { rootPath: string; hookPath: string }) {
-  const { hookPath } = opts;
+  const { hookPath, rootPath } = opts;
   await fs.promises.mkdir(path.dirname(hookPath), { recursive: true });
   if (await fileExists(hookPath)) {
     const existing = await fs.promises.readFile(hookPath, 'utf8');
     if (!existing.includes(HOOK_HEADER)) throw new Error('A pre-commit hook already exists and is not managed by thiCodingAssistant.');
   }
-  const hookScript = buildHookScript();
+  const hookScript = await getHookScriptFromBackend(rootPath);
   await fs.promises.writeFile(hookPath, hookScript, { encoding: 'utf8' });
   await fs.promises.chmod(hookPath, 0o755);
 }
@@ -205,103 +208,19 @@ async function disableManagedHook(opts: { hookPath: string }) {
   }
 }
 
-function buildHookScript(): string {
-  return `#!/bin/sh
-${HOOK_HEADER}
-
-# Debug: Log hook execution
-echo "[HOOK] Pre-commit hook starting..." >&2
-echo "[HOOK] PWD: $PWD" >&2
-echo "[HOOK] GIT_DIR: $GIT_DIR" >&2
-
-# Try to find git root: GIT_DIR env var (set by git), or search manually
-GIT_ROOT=""
-
-if [ -n "$GIT_DIR" ] && [ -d "$GIT_DIR" ]; then
-  if [ -d "$GIT_DIR/.." ]; then
-    GIT_ROOT=$(cd "$GIT_DIR/.." && pwd)
-    echo "[HOOK] Found git root via GIT_DIR: $GIT_ROOT" >&2
-  fi
-fi
-
-if [ -z "$GIT_ROOT" ]; then
-  GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
-  if [ $? -eq 0 ] && [ -n "$GIT_ROOT" ]; then
-    echo "[HOOK] Found git root via git command: $GIT_ROOT" >&2
-  else
-    GIT_ROOT=""
-  fi
-fi
-
-if [ -z "$GIT_ROOT" ]; then
-  echo "[HOOK] Searching for .git directory..." >&2
-  CURRENT_DIR="$PWD"
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    if [ -d "$CURRENT_DIR/.git" ]; then
-      GIT_ROOT="$CURRENT_DIR"
-      echo "[HOOK] Found .git at: $GIT_ROOT" >&2
-      break
-    fi
-    PARENT=$(dirname "$CURRENT_DIR")
-    if [ "$PARENT" = "$CURRENT_DIR" ]; then
-      break
-    fi
-    CURRENT_DIR="$PARENT"
-  done
-fi
-
-if [ -z "$GIT_ROOT" ] || [ ! -d "$GIT_ROOT/.git" ]; then
-  echo "[HOOK] Error: Could not find git repository (.git directory)" >&2
-  exit 0
-fi
-
-echo "[HOOK] Git root: $GIT_ROOT" >&2
-
-cd "$GIT_ROOT" || exit 0
-export GIT_WORK_TREE="$GIT_ROOT"
-export GIT_DIR="$GIT_ROOT/.git"
-
-HOOK_ENABLED=$(git config --file "$GIT_ROOT/.git/config" --get cat.precommit-enabled 2>/dev/null)
-echo "[HOOK] Git config cat.precommit-enabled: '$HOOK_ENABLED'" >&2
-if [ "$HOOK_ENABLED" != "true" ]; then
-  echo "[HOOK] Pre-commit disabled - allowing commit" >&2
-  exit 0
-fi
-
-STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRT)
-if [ -z "$STAGED_FILES" ]; then
-  echo "[HOOK] No staged files to review" >&2
-  exit 0
-fi
-
-echo "[HOOK] Staged files: $STAGED_FILES" >&2
-
-PY_CMD=
-if command -v py >/dev/null 2>&1; then
-  PY_CMD=py
-  echo "[HOOK] Using py interpreter" >&2
-elif command -v python3 >/dev/null 2>&1; then
-  PY_CMD=python3
-  echo "[HOOK] Using python3 interpreter" >&2
-elif command -v python >/dev/null 2>&1; then
-  PY_CMD=python
-  echo "[HOOK] Using python interpreter" >&2
-else
-  echo "[HOOK] Python interpreter not found (tried: py, python3, python)." >&2
-  exit 0
-fi
-
-echo "[HOOK] Running: $PY_CMD $GIT_ROOT/backend/llm-review.py $STAGED_FILES" >&2
-export CAT_GIT_ROOT="$GIT_ROOT"
-"$PY_CMD" "$GIT_ROOT/backend/llm-review.py" $STAGED_FILES
-STATUS=$?
-echo "[HOOK] Python script exited with status: $STATUS" >&2
-if [ $STATUS -ne 0 ]; then
-  echo "Pre-commit LLM review failed."
-  exit $STATUS
-fi
-exit 0
-`;
+async function getHookScriptFromBackend(rootPath: string): Promise<string> {
+  const serverUrl = `${SERVER_BACKEND}/get-hook-script`;
+  const localUrl = `${LOCAL_BACKEND}/get-hook-script`;
+  const defaultMinimal = `#!/bin/sh\n${HOOK_HEADER}\n\n# Minimal fallback: respect repo config and allow commits when backend unreachable\nGIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)\n[ -z \"$GIT_ROOT\" ] && exit 0\nHOOK_ENABLED=$(git config --file \"$GIT_ROOT/.git/config\" --get cat.precommit-enabled 2>/dev/null)\n[ \"$HOOK_ENABLED\" != \"true\" ] && exit 0\necho \"[HOOK] Backend-provided script unavailable; allowing commit\" >&2\nexit 0\n`;
+  try {
+    const resp = await fetch(serverUrl);
+    if (resp.ok) return await resp.text();
+  } catch {}
+  try {
+    const resp2 = await fetch(localUrl);
+    if (resp2.ok) return await resp2.text();
+  } catch {}
+  return defaultMinimal;
 }
 
 async function fileExists(p: string): Promise<boolean> {

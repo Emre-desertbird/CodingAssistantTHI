@@ -28,7 +28,6 @@
     "menus": {}
   },
   "scripts": {
-    "setup": "py -m pip install pre-commit && pre-commit install",
     "prebuild": "npm install",
     "vbuild": "cd webview && npm install && npm run build",
     "compile": "tsc -p .",

@@ -2,9 +2,9 @@ import * as vscode from 'vscode';
 import { setAssistantWebviewRef } from './extension';
 import { wireWebviewMessaging } from './bus';
 import * as cp from 'child_process';
-
-const SERVER_BACKEND = 'http://10.10.240.8:30015';
-const LOCAL_BACKEND = 'http://localhost:3000';
+import * as fs from 'fs';
+import * as path from 'path';
+import { SERVER_BACKEND, LOCAL_BACKEND } from './config';
 
 type ChatMessage = {
   id: string;
@@ -38,14 +38,12 @@ const recordContext = (msg: ChatMessage) => {
   }
 };
 
-// Track the last precommit result file modification to avoid duplicate messages
-let lastPrecommitResultMTime = 0;
-let precommitWatcher: vscode.FileSystemWatcher | null = null;
+// (Removed old pre-commit result file watcher artifacts)
 
 export class AssistantViewProvider implements vscode.WebviewViewProvider {
   constructor(private readonly ctx: vscode.ExtensionContext) {}
 
-  resolveWebviewView(view: vscode.WebviewView) {
+  async resolveWebviewView(view: vscode.WebviewView) {
     const { webview } = view;
 
     webview.options = {
@@ -96,10 +94,10 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // If already resolved, return cached value
       if (resolvedBackendUrl) return resolvedBackendUrl;
 
-      // Try server backend first with 3-second timeout
+      // Try server backend first with a short timeout
       try {
         const serverTimeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Timeout')), 3000)
+          setTimeout(() => reject(new Error('Timeout')), 1500)
         );
         await Promise.race([
           fetch(`${SERVER_BACKEND}/health`, { method: 'GET' }),
@@ -112,7 +110,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         // Server unavailable or timed out, try local
         try {
           const localTimeoutPromise = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Timeout')), 3000)
+            setTimeout(() => reject(new Error('Timeout')), 1500)
           );
           await Promise.race([
             fetch(`${LOCAL_BACKEND}/health`, { method: 'GET' }),
@@ -160,9 +158,25 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     const savedPrecommit = this.ctx.workspaceState.get<boolean>('precommit.enabled');
     const precommitEnabled = savedPrecommit === undefined ? true : savedPrecommit;
     webview.postMessage({ type: 'precommit-status', enabled: precommitEnabled });
-    // Pre-commit hook is set up via setupPrecommitHook()
-    // Results are written to .vscode/precommit-results.json but we don't display them in chat
-    // The hook itself provides feedback via terminal output
+    // Watch .git/thi-cat/precommit.json to forward simple system messages
+    try {
+      const baseFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '';
+      const gitRoot = await findGitRoot(baseFolder);
+      if (gitRoot) {
+        const statusDir = path.join(gitRoot, '.git', 'thi-cat');
+        const statusFile = path.join(statusDir, 'precommit.json');
+        // Initial forward if exists
+        forwardPrecommitStatusIfExists(statusFile, webview);
+        if (fs.existsSync(statusDir)) {
+          const watcher = fs.watch(statusDir, { persistent: false }, (event, filename) => {
+            if (!filename) return;
+            if (filename.toString().toLowerCase() !== 'precommit.json') return;
+            setTimeout(() => forwardPrecommitStatusIfExists(statusFile, webview), 50);
+          });
+          this.ctx.subscriptions.push({ dispose: () => watcher.close() });
+        }
+      }
+    } catch {}
 
     webview.onDidReceiveMessage(async (msg) => {
       if (!msg || !msg.type) return;
@@ -327,7 +341,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // 0.75) Fetch available models (with timeout fallback)
       if (msg.type === 'fetch-models') {
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Timeout')), 3000)
+          setTimeout(() => reject(new Error('Timeout')), 2000)
         );
 
         try {
@@ -351,7 +365,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
           try {
             const serverTimeoutPromise = new Promise((_, reject) =>
-              setTimeout(() => reject(new Error('Timeout')), 1000)
+              setTimeout(() => reject(new Error('Timeout')), 800)
             );
             await Promise.race([
               fetch(`${SERVER_BACKEND}/health`, { method: 'GET' }),
@@ -361,7 +375,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
           } catch {
             try {
               const localTimeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('Timeout')), 1000)
+                setTimeout(() => reject(new Error('Timeout')), 800)
               );
               await Promise.race([
                 fetch(`${LOCAL_BACKEND}/health`, { method: 'GET' }),
@@ -687,4 +701,35 @@ export function setAssistantWebview(wv: vscode.Webview | undefined) {
 export function resetSessionHistory() {
   visibleHistory.length = 0;
   contextHistory.length = 0;
+}
+
+async function forwardPrecommitStatusIfExists(statusFile: string, webview: vscode.Webview) {
+  try {
+    const buf = await fs.promises.readFile(statusFile, 'utf8');
+    const data = JSON.parse(buf);
+    if (data && data.event === 'started') {
+      webview.postMessage({ type: 'precommit-started', files: Array.isArray(data.files) ? data.files : [] });
+      return;
+    }
+    if (data && typeof data.status === 'string') {
+      if (data.status === 'OK') {
+        webview.postMessage({ type: 'precommit-complete', status: 'success', message: 'Review OK', warnings: data.warnings || [] });
+      } else if (data.status === 'FAILED') {
+        webview.postMessage({ type: 'precommit-complete', status: 'failed', issues: data.issues || [], message: 'Issues found', warnings: data.warnings || [] });
+      }
+    }
+  } catch {
+    // ignore missing or malformed file
+  }
+}
+
+async function findGitRoot(startPath: string): Promise<string | undefined> {
+  if (!startPath) return undefined;
+  return new Promise((resolve) => {
+    const proc = cp.spawn('git', ['rev-parse', '--show-toplevel'], { cwd: startPath, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    proc.stdout?.on('data', (d) => (out += d.toString()));
+    proc.on('close', (code) => resolve(code === 0 && out.trim() ? out.trim() : undefined));
+    proc.on('error', () => resolve(undefined));
+  });
 }

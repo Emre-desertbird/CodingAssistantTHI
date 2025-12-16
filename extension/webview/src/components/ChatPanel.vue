@@ -250,6 +250,51 @@ const onMessage = (ev: MessageEvent) => {
     return;
   }
 
+  if (data?.type === 'precommit-started') {
+    const files = Array.isArray(data.files) ? data.files : [];
+    messages.value.push({
+      id: `precommit-started-${Date.now()}`,
+      role: 'system',
+      text: `⏳ Pre-commit started for ${files.length} file${files.length===1?'':'s'}`,
+      ts: Date.now()
+    });
+    return;
+  }
+
+  if (data?.type === 'precommit-complete') {
+    if (data.status === 'success') {
+      messages.value.push({
+        id: `precommit-success-${Date.now()}`,
+        role: 'system',
+        text: `✅ Pre-commit check passed.`,
+        ts: Date.now()
+      });
+      if (data.warnings && data.warnings.length) {
+        for (const w of data.warnings) {
+          messages.value.push({ id:`precommit-warn-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, role:'system', text:`ℹ️ ${w}`, ts:Date.now() });
+        }
+      }
+    } else if (data.status === 'failed') {
+      messages.value.push({
+        id: `precommit-failed-${Date.now()}`,
+        role: 'system',
+        text: `🚫 Pre-commit check found issues.`,
+        ts: Date.now()
+      });
+      if (data.issues && data.issues.length) {
+        for (const issue of data.issues) {
+          messages.value.push({ id:`precommit-issue-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, role:'system', text:`⚠️ ${issue}`, ts:Date.now() });
+        }
+      }
+      if (data.warnings && data.warnings.length) {
+        for (const w of data.warnings) {
+          messages.value.push({ id:`precommit-warn-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, role:'system', text:`ℹ️ ${w}`, ts:Date.now() });
+        }
+      }
+    }
+    return;
+  }
+
   if (data?.type === 'manual-review-response') {
     reviewing.value = false;
     if (data.message) {
@@ -291,45 +336,7 @@ const onMessage = (ev: MessageEvent) => {
     return;
   }
 
-  if (data?.type === 'precommit-complete') {
-    if (data.status === 'success') {
-      messages.value.push({
-        id: `precommit-success-${Date.now()}`,
-        role: 'system',
-        text: `✅ Pre-commit check passed: ${data.message}`,
-        ts: Date.now()
-      });
-    } else if (data.status === 'failed' && data.issues && data.issues.length > 0) {
-      // Show a summary message first
-      messages.value.push({
-        id: `precommit-summary-${Date.now()}`,
-        role: 'assistant',
-        text: `🚫 Pre-commit check failed: ${data.message}`,
-        ts: Date.now()
-      });
-      // Add individual issues as text messages
-      for (const issue of data.issues) {
-        messages.value.push({
-          id: `precommit-issue-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-          role: 'system',
-          text: `⚠️ ${issue}`,
-          ts: Date.now()
-        });
-      }
-    }
-    // Show warnings if any
-    if (data.warnings && data.warnings.length > 0) {
-      for (const warning of data.warnings) {
-        messages.value.push({
-          id: `precommit-warning-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-          role: 'system',
-          text: `ℹ️ ${warning}`,
-          ts: Date.now()
-        });
-      }
-    }
-    return;
-  }
+  // (Removed old 'precommit-complete' UI handling; hook logs to terminal only)
 
   if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
     const incoming = data.message as ChatMessage;
