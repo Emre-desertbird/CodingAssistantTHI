@@ -3,6 +3,7 @@ import os
 import subprocess
 import requests
 import json
+import time
 from typing import List, Tuple, Optional
 
 # --- Configuration ---
@@ -13,8 +14,9 @@ PREFERRED_ENDPOINTS = [f"{SERVER_BACKEND}/code-review", f"{LOCAL_BACKEND}/code-r
 
 # Token/word limits to avoid overwhelming LLM context windows
 # Rough estimate: 1 token ≈ 4 characters, so 4000 tokens ≈ 16KB of code
-MAX_FILE_TOKENS = int(os.getenv("CAT_MAX_FILE_TOKENS", "8000"))  # ~32KB of code per file
-MAX_TOTAL_TOKENS = int(os.getenv("CAT_MAX_TOTAL_TOKENS", "30000"))  # ~120KB total, leaves room for system prompt
+# Groq payload has size limits, so be conservative: 4000 tokens ≈ 16KB per file
+MAX_FILE_TOKENS = int(os.getenv("CAT_MAX_FILE_TOKENS", "4000"))  # ~16KB of code per file
+MAX_TOTAL_TOKENS = int(os.getenv("CAT_MAX_TOTAL_TOKENS", "12000"))  # ~48KB total, leaves room for system prompt
 
 def estimate_tokens(text: str) -> int:
     """Rough token estimation: count words and divide characters by 4.
@@ -46,6 +48,7 @@ def post_code_review(payload: dict) -> Tuple[bool, Optional[requests.Response], 
     Returns (ok, response, error_message)
     """
     last_err = None
+    last_resp: Optional[requests.Response] = None
     for url in PREFERRED_ENDPOINTS:
         try:
             # Shorter connect timeout for server-first; overall 45s as before
@@ -54,13 +57,14 @@ def post_code_review(payload: dict) -> Tuple[bool, Optional[requests.Response], 
             if resp.status_code == 200:
                 return True, resp, None
             last_err = f"{url} returned {resp.status_code}: {resp.text[:200]}"
+            last_resp = resp
         except requests.exceptions.Timeout:
             last_err = f"Timeout when calling {url}"
         except requests.exceptions.ConnectionError:
             last_err = f"Connection failed for {url}"
         except Exception as e:
             last_err = f"Unexpected error for {url}: {e}"
-    return False, None, last_err
+    return False, last_resp, last_err
 
 def send_file_to_api(file_path: str) -> List[str]:
     """Reads the staged file content and sends it to the Flask API endpoint."""
@@ -90,17 +94,62 @@ def send_file_to_api(file_path: str) -> List[str]:
     try:
         payload = {"code": code_content, "path": file_path}
 
+        def is_rate_limited(resp: Optional[requests.Response], err_text: Optional[str]) -> bool:
+            txt = (resp.text if resp is not None and resp.text else "")[:500].lower()
+            status = resp.status_code if resp is not None else None
+            if status in (429, 503) and ("rate limit" in txt or "429" in txt):
+                return True
+            if err_text:
+                et = err_text.lower()
+                if "429" in et or "rate limit" in et:
+                    return True
+            return False
+
         ok, response, err = post_code_review(payload)
-        if not ok or response is None:
+        # Handle rate-limit with bounded retry/backoff and write IN_PROGRESS updates
+        if not ok and (response is not None or err is not None) and is_rate_limited(response, err):
+            max_wait_total = int(os.getenv("CAT_MAX_RATE_LIMIT_WAIT", "60"))
+            attempt = 1
+            slept_total = 0
+            backoff = 5
+            while slept_total < max_wait_total:
+                # Respect Retry-After if present
+                delay = None
+                if response is not None:
+                    ra = response.headers.get("Retry-After")
+                    if ra and ra.isdigit():
+                        delay = int(ra)
+                if delay is None:
+                    delay = min(backoff, max_wait_total - slept_total)
+                # Write progress update for UI
+                write_results_to_file(
+                    "IN_PROGRESS",
+                    f"Pre-commit LLM check is rate-limited; retrying in {delay}s (attempt {attempt}).",
+                )
+                time.sleep(delay)
+                slept_total += delay
+                backoff = min(backoff * 2, 20)
+                attempt += 1
+                ok, response, err = post_code_review(payload)
+                if ok:
+                    break
+                # If it's no longer a rate-limit error, stop retrying
+                if not is_rate_limited(response, err):
+                    break
+
+        if not ok:
             # Differentiate between unreachable backend and reachable-but-error cases
             print("\nPre-commit LLM review request failed.")
             if err:
                 print(err)
-            # Treat as a critical hook failure only when the backend is unreachable
             if response is None:
+                # No HTTP response at all: treat as critical failure (block commit)
                 print("Ensure a backend is reachable (server or local 'app.py').")
                 return ["CRITICAL HOOK FAILURE: Code review backend is not reachable."]
-            # If we got a non-200 response, surface it as a normal issue to block the commit with details
+            # If still rate-limited after retries, block commit with explicit message
+            if response.status_code in (429, 503) and ("rate limit" in (response.text or "").lower()):
+                return ["CRITICAL HOOK FAILURE: LLM rate limit persists after waiting. Please retry commit shortly or use --no-verify."]
+            # Other non-200 response: surface as backend error (treated as warning by main)
             return [f"Backend error {response.status_code}: {response.text[:200]}"]
 
         result = response.json()
@@ -125,12 +174,26 @@ def should_review_file(file_path: str) -> Tuple[bool, str, int]:
     if not ext:
         return False, "No extension (binary or special file)", 0
     
-    # Check file content size (read and count tokens)
+    # Check file content size (read staged content and count tokens)
     try:
-        if not os.path.exists(file_path):
-            return False, "File does not exist", 0
-        with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
-            content = f.read()
+        # Read staged content using git show
+        result = subprocess.run(
+            ['git', 'show', f':{file_path}'],
+            capture_output=True, text=True, encoding='utf-8', errors='ignore', check=False
+        )
+        content = result.stdout
+        
+        # Fallback to working tree if staged read fails
+        if not content.strip() and os.path.exists(file_path):
+            try:
+                with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                    content = f.read()
+            except Exception:
+                return False, "Could not read file content", 0
+        
+        if not content.strip():
+            return False, "File is empty", 0
+            
         token_count = estimate_tokens(content)
         if token_count > MAX_FILE_TOKENS:
             return False, f"File too large ({token_count} tokens > {MAX_FILE_TOKENS} limit)", token_count
@@ -143,10 +206,21 @@ def should_review_file(file_path: str) -> Tuple[bool, str, int]:
 def write_results_to_file(status: str, message: str, issues: List[str] = None, warnings: List[str] = None) -> None:
     """Write pre-commit results to JSON file for VS Code extension to read."""
     try:
-        git_root = subprocess.run(
-            ['git', 'rev-parse', '--show-toplevel'],
-            capture_output=True, text=True, check=True
-        ).stdout.strip()
+        # Try to get git root from environment variable (set by hook), fall back to git command
+        git_root = os.getenv("CAT_GIT_ROOT")
+        if not git_root:
+            try:
+                git_root = subprocess.run(
+                    ['git', 'rev-parse', '--show-toplevel'],
+                    capture_output=True, text=True, check=True, cwd=os.getcwd()
+                ).stdout.strip()
+            except (subprocess.CalledProcessError, FileNotFoundError) as e:
+                print(f"[ERROR] Could not determine git root: {e}", file=sys.stderr)
+                return
+        
+        if not git_root:
+            print(f"[ERROR] CAT_GIT_ROOT environment variable not set and git command failed", file=sys.stderr)
+            return
         
         results_file = os.path.join(git_root, '.vscode', 'precommit-results.json')
         os.makedirs(os.path.dirname(results_file), exist_ok=True)
@@ -160,9 +234,11 @@ def write_results_to_file(status: str, message: str, issues: List[str] = None, w
         
         with open(results_file, 'w', encoding='utf-8') as f:
             json.dump(results, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
     except Exception as e:
-        # Silently fail - don't block commit if we can't write results file
-        pass
+        # Log but don't block commit if we can't write results file
+        print(f"[WARNING] Could not write results file: {e}", file=sys.stderr)
 
 def main() -> int:
     # sys.argv[1:] contains the list of staged files because pass_filenames: true is set
@@ -204,10 +280,16 @@ def main() -> int:
         issues = send_file_to_api(file_path) 
         
         if issues and "CRITICAL HOOK FAILURE" in issues[0]:
-            # If the server is down, write error and block commit
-            write_results_to_file("FAILED", "Backend unavailable", ["CRITICAL: Code review backend is not reachable"], warnings_list)
+            # Distinguish rate-limit exhaustion vs unreachable backend
+            if "rate limit" in issues[0].lower():
+                write_results_to_file("FAILED", "LLM rate limit: pre-commit check did not complete", [issues[0]], warnings_list)
+            else:
+                write_results_to_file("FAILED", "Backend unavailable", ["CRITICAL: Code review backend is not reachable"], warnings_list)
             return 1
-        
+        # Treat explicit backend HTTP errors (e.g., 429/503) as warnings, not blockers
+        if issues and issues[0].startswith("Backend error "):
+            warnings_list.append(issues[0])
+            continue
         if issues:
             all_issues.extend(issues)
     
