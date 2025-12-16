@@ -93,7 +93,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // If already resolved, return cached value
       if (resolvedBackendUrl) return resolvedBackendUrl;
 
-      const serverBackend = 'http://10.10.240.8:3001566';
+      const serverBackend = 'http://10.10.240.8:30015';
       const localBackend = 'http://localhost:3000';
 
       // Try server backend first with 3-second timeout
