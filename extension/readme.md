@@ -1,38 +1,37 @@
 ## THI Coding Assistant (CAT)
 
-A VS Code extension that adds an assistant view to the Activity Bar. The container is named "CAT" and the view is "Coding Assistant THI" with two tabs: **Chat** and **Suggestions**.
+A VS Code assistant view under the Activity Bar container "CAT" that provides chat, code suggestions/summaries for selections, manual reviews with inline fixes, model selection, and a managed pre-commit hook toggle.
 
 ### Features
-- Assistant view under Activity Bar container "CAT"
-- Two big, clickable buttons to switch between Chat and Suggestions
-- Chat composer pinned at the bottom with Enter to send (Shift+Enter for newline)
-- Auto-scroll to newest message
-- Demo replies are local/fake for now (no backend call yet)
+- Assistant view under Activity Bar container "CAT" with a chat-first panel
+- Modes: chat, get-suggestions for the current selection, and code-summary for the current selection
+- Manual code review for the active file, with inline apply/skip actions for suggested fixes
+- Model selector with backend auto-discovery (prefers server, falls back to local) and refresh control
+- Pre-commit hook toggle in settings (enabled by default) to manage the managed git hook
+- Session chat history (view vs. context clear options) and auto-scroll; Enter sends, Shift+Enter adds newline
 
 ### Develop
 From the repository root, the extension lives in the `extension/` folder.
 
-1) Install deps
+1) Build once (webview + extension)
 ```
 cd extension
-npm install
-```
-
-2) Build once (webview + extension)
-```
 npm run build
 ```
 
-3) Launch Extension Development Host
+2) Launch Extension Development Host
 ```
 code --extensionDevelopmentPath=$(pwd)
 ```
 
 ### Using the view
-- Open the "CAT" container in the Activity Bar (indicated by cat-like botton)
-- Inside, pick "Chat" or "Suggestions" using the large buttons
-- In Chat: type a message and press Enter to send
+- Open the "CAT" container in the Activity Bar (cat-like button)
+- Use the mode menu in the composer to pick chat, get-suggestions (requires a selection), or code-summary (requires a selection)
+- Use "Review Code" to run a manual review of the active file and apply/skip fixes inline
+- Settings (gear) lets you toggle the managed pre-commit hook
+- Enter sends, Shift+Enter adds a newline
 
 ### Notes
-- The Chat tab currently returns a local, simulated reply for demonstration.
-- Backend integration can be wired later by posting messages from the webview to the extension and calling your API.
+- The extension auto-discovers a backend (prefers the server endpoint, falls back to local). Use the refresh button if connectivity changes.
+- Get-suggestions and code-summary require a text selection; manual review runs on the active file.
+- Pre-commit hook is enabled by default and can be toggled in settings; results are shown in your terminal.

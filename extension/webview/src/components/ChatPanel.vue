@@ -39,7 +39,6 @@ const selectedModel = ref<string>('');
 const modelsLoading = ref(true);
 const modelsSource = ref<string>('');
 const preCommitEnabled = ref(true);
-const errorFinderEnabled = ref(true);
 
 // Watch for pre-commit toggle changes and notify extension
 watch(preCommitEnabled, (newVal) => {
@@ -462,12 +461,6 @@ function formatText(m: ChatMessage): string {
               <label>
                 <span>pre-commit</span>
                 <div class="toggle" :class="{on: preCommitEnabled}" @click="preCommitEnabled = !preCommitEnabled"></div>
-              </label>
-            </div>
-            <div class="setting-item">
-              <label>
-                <span>error finder</span>
-                <div class="toggle" :class="{on: errorFinderEnabled}" @click="errorFinderEnabled = !errorFinderEnabled"></div>
               </label>
             </div>
           </div>
