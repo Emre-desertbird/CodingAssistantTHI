@@ -147,13 +147,13 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     const precommitEnabled = savedPrecommit === undefined ? true : savedPrecommit;
     webview.postMessage({ type: 'precommit-status', enabled: precommitEnabled });
 
-    // Set up watcher for pre-commit results file
+    // Set up watcher for pre-commit results file (fire on create/change and on load)
     const setupPrecommitWatcher = () => {
       const workspaceFolders = vscode.workspace.workspaceFolders;
       if (!workspaceFolders) return;
 
       const workspaceRoot = workspaceFolders[0].uri.fsPath;
-      const resultsFilePath = vscode.Uri.joinPath(
+      const resultsFileUri = vscode.Uri.joinPath(
         vscode.Uri.file(workspaceRoot),
         '.vscode',
         'precommit-results.json'
@@ -163,42 +163,47 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         precommitWatcher.dispose();
       }
 
-      precommitWatcher = vscode.workspace.createFileSystemWatcher(resultsFilePath.fsPath);
+      const pattern = new vscode.RelativePattern(workspaceRoot, '.vscode/precommit-results.json');
+      precommitWatcher = vscode.workspace.createFileSystemWatcher(pattern);
 
-      precommitWatcher.onDidChange(async () => {
+      const publishResults = async () => {
         try {
-          const fs = await vscode.workspace.fs.readFile(resultsFilePath);
+          const stat = await vscode.workspace.fs.stat(resultsFileUri);
+          // Only show if file was modified since last check (avoid duplicates)
+          if (stat.mtime <= lastPrecommitResultMTime) return;
+
+          const fs = await vscode.workspace.fs.readFile(resultsFileUri);
           const resultsText = new TextDecoder().decode(fs);
           const results = JSON.parse(resultsText);
-          const stat = await vscode.workspace.fs.stat(resultsFilePath);
-          
-          // Only show if file was modified since last check (avoid duplicates)
-          if (stat.mtime > lastPrecommitResultMTime) {
-            lastPrecommitResultMTime = stat.mtime;
-            
-            if (results.status === 'OK') {
-              webview.postMessage({
-                type: 'precommit-complete',
-                status: 'success',
-                message: results.message,
-                warnings: results.warnings || []
-              });
-            } else if (results.status === 'FAILED') {
-              // Convert issues to fix format for display
-              const issues = results.issues || [];
-              webview.postMessage({
-                type: 'precommit-complete',
-                status: 'failed',
-                message: results.message,
-                issues: issues,
-                warnings: results.warnings || []
-              });
-            }
+          lastPrecommitResultMTime = stat.mtime;
+
+          if (results.status === 'OK') {
+            webview.postMessage({
+              type: 'precommit-complete',
+              status: 'success',
+              message: results.message,
+              warnings: results.warnings || []
+            });
+          } else if (results.status === 'FAILED') {
+            const issues = results.issues || [];
+            webview.postMessage({
+              type: 'precommit-complete',
+              status: 'failed',
+              message: results.message,
+              issues,
+              warnings: results.warnings || []
+            });
           }
         } catch (error) {
-          // Ignore parse errors
+          // Ignore parse errors / missing file
         }
-      });
+      };
+
+      precommitWatcher.onDidCreate(publishResults);
+      precommitWatcher.onDidChange(publishResults);
+
+      // Also read once on load so users see results even if file already exists
+      void publishResults();
     };
 
     setupPrecommitWatcher();
