@@ -66,6 +66,10 @@ fi
 
 for FILE in $STAGED_FILES; do
   echo "[HOOK] Reviewing: $FILE" >&2
+  
+  # Update status: reviewing file
+  echo "{\\"event\\":\\"reviewing\\",\\"file\\":\\"$FILE\\",\\"message\\":\\"Analyzing code...\\"}" > "$STATUS_FILE"
+  
   CONTENT=$(git show ":$FILE" 2>/dev/null)
   if [ -z "$CONTENT" ]; then
     echo "[HOOK] Warning: Could not read staged content for $FILE" >&2
@@ -102,13 +106,17 @@ for FILE in $STAGED_FILES; do
   if [ $? -eq 0 ]; then
     echo "[HOOK] Blocking commit due to critical issues in $FILE" >&2
     echo "$BODY" >&2
+    # Update status with failure details
     printf "%s" "$BODY" > "$STATUS_FILE"
     exit 1
   fi
+  
+  # Update status: file passed review
+  echo "{\\"event\\":\\"file_ok\\",\\"file\\":\\"$FILE\\",\\"message\\":\\"✓ Passed review\\"}" > "$STATUS_FILE"
 done
 
 echo "[HOOK] Review OK. Allowing commit." >&2
-echo "{\\"status\\":\\"OK\\"}" > "$STATUS_FILE"
+echo "{\\"status\\":\\"OK\\",\\"message\\":\\"✓ All files passed review\\"}" > "$STATUS_FILE"
 exit 0
 """
     

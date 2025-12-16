@@ -248,14 +248,16 @@ def code_review_endpoint():
                 return jsonify({
                     "status": "OK", 
                     "source": "ollama", 
-                    "model": DEFAULT_OLLAMA_MODEL
+                    "model": DEFAULT_OLLAMA_MODEL,
+                    "llm_info": "Reviewed using Ollama cluster"
                 }), 200
             else:
                 return jsonify({
                     "status": "FAILED", 
                     "issues": content.split('\n'), 
                     "source": "ollama",
-                    "model": DEFAULT_OLLAMA_MODEL
+                    "model": DEFAULT_OLLAMA_MODEL,
+                    "llm_info": "Reviewed using Ollama cluster"
                 }), 200
         
         # --- Fallback to Groq (Cloud API) ---
@@ -275,7 +277,7 @@ def code_review_endpoint():
                 "status": "OK", 
                 "source": "groq", 
                 "model": DEFAULT_FALLBACK_MODEL,
-                "fallback_reason": ollama_result["error"]
+                "llm_info": f"Reviewed using Groq (Ollama cluster unavailable: {ollama_result['error']})"
             }), 200
         else:
             return jsonify({
@@ -283,7 +285,7 @@ def code_review_endpoint():
                 "issues": content.split('\n'), 
                 "source": "groq",
                 "model": DEFAULT_FALLBACK_MODEL,
-                "fallback_reason": ollama_result["error"]
+                "llm_info": f"Reviewed using Groq (Ollama cluster unavailable: {ollama_result['error']})"
             }), 200
 
     except Exception as e:
