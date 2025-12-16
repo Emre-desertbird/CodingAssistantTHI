@@ -118,7 +118,7 @@ export async function togglePreCommitHook(enabled: boolean, ctx: vscode.Extensio
   } catch (err) {
     vscode.window.showErrorMessage(`Failed to toggle pre-commit: ${err}`);
   }
-}
+} 
 
 export async function disablePrecommitOnDeactivate(ctx: vscode.ExtensionContext) {
   const workspaceRoot = getWorkspaceRoot();
@@ -127,7 +127,12 @@ export async function disablePrecommitOnDeactivate(ctx: vscode.ExtensionContext)
   if (!gitRoot) return;
   const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
   await disableManagedHook({ hookPath });
-  try { await runGitCommand(gitRoot, ['config', 'cat.precommit-enabled', 'false']); } catch {}
+  // Explicitly disable for the repo so no lingering checks occur post-close
+  try {
+    await runGitCommand(gitRoot, ['config', 'cat.precommit-enabled', 'false']);
+  } catch {
+    // Best effort; ignore errors
+  }
 }
 
 function getWorkspaceRoot(): string | undefined {

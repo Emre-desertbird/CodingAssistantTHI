@@ -34,4 +34,7 @@ code --extensionDevelopmentPath=$(pwd)
 ### Notes
 - The extension auto-discovers a backend (prefers the server endpoint, falls back to local). Use the refresh button if connectivity changes.
 - Get-suggestions and code-summary require a text selection; manual review runs on the active file.
-- Pre-commit hook is enabled by default and can be toggled in settings; results are shown in your terminal.
+- Pre-commit hook is enabled by default and can be toggled in settings; results are shown in your terminal.\nHook test: 12/16/2025 17:01:12
+\nHook enabled test: 12/16/2025 17:12:48
+\nHook disabled (deactivation) test: 12/16/2025 17:13:03
+\nHook re-enabled (activation) test: 12/16/2025 17:13:23
