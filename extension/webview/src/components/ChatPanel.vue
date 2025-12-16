@@ -10,6 +10,12 @@ interface ChatMessage {
   ts?: number;
   mode?: string;
   suggestionId?: string;
+  fixItem?: {
+    line: number;
+    type: string;
+    why: string;
+    fix: string;
+  };
 }
 
 interface ModelInfo {
@@ -41,6 +47,7 @@ watch(preCommitEnabled, (newVal) => {
 });
 const showSettings = ref(false);
 const thinking = ref(false);
+const reviewing = ref(false);
 let lastThinkingId: string | null = null;
 
 const chatWindowRef = ref<HTMLDivElement | null>(null);
@@ -177,16 +184,12 @@ function applySuggestion(id: string) {
     suggestionId: id,
   });
 
-  // Remove suggestion actions but keep the text
-  messages.value = messages.value.map((m) =>
-    m.suggestionId === id ? { ...m, suggestionId: undefined } : m
-  );
+  // Remove suggestion or fix items by id
+  messages.value = messages.value.filter(m => m.id !== id && m.suggestionId !== id);
 }
 
 function denySuggestion(id: string) {
-  messages.value = messages.value.map((m) =>
-    m.suggestionId === id ? { ...m, suggestionId: undefined } : m
-  );
+  messages.value = messages.value.filter(m => m.id !== id && m.suggestionId !== id);
 }
 
 const onMessage = (ev: MessageEvent) => {
@@ -233,6 +236,54 @@ const onMessage = (ev: MessageEvent) => {
     return;
   }
 
+  if (data?.type === 'precommit-status') {
+    // Sync toggle with extension state
+    const enabled = !!data.enabled;
+    preCommitEnabled.value = enabled;
+    return;
+  }
+
+  if (data?.type === 'manual-review-response') {
+    reviewing.value = false;
+    if (data.message) {
+      messages.value.push(data.message);
+      return;
+    }
+    if (data.fixes && data.fixes.length > 0) {
+      // Show a summary message first
+      messages.value.push({
+        id: `review-summary-${Date.now()}`,
+        role: 'assistant',
+        text: `🔍 Found **${data.fixCount}** critical issue${data.fixCount !== 1 ? 's' : ''} to fix`,
+        ts: Date.now()
+      });
+      // Add individual fix items
+      for (const fix of data.fixes) {
+        messages.value.push({
+          id: fix.id,
+          role: 'assistant',
+          text: '',
+          ts: Date.now(),
+          fixItem: {
+            line: fix.line,
+            type: fix.type,
+            why: fix.why,
+            fix: fix.fix
+          }
+        });
+      }
+      if (data.sourceInfo) {
+        messages.value.push({
+          id: `source-info-${Date.now()}`,
+          role: 'system',
+          text: data.sourceInfo,
+          ts: Date.now()
+        });
+      }
+    }
+    return;
+  }
+
   if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
     const incoming = data.message as ChatMessage;
 
@@ -259,6 +310,14 @@ const clearChat = () => {
   // Request backend to clear history
   vscode?.postMessage({
     type: 'clear-history-request',
+  });
+};
+
+const manualReview = () => {
+  // Request manual code review of current selection
+  reviewing.value = true;
+  vscode?.postMessage({
+    type: 'manual-review-request',
   });
 };
 
@@ -304,7 +363,8 @@ function formatText(m: ChatMessage): string {
       <div v-for="m in messages" :key="m.id" class="chat-row" :class="m.role">
         <!-- Assistant: bubble left, no icon -->
 <div v-if="m.role==='assistant'" class="row-inner assistant">
-  <div class="bubble assistant">
+  <!-- Regular message bubble -->
+  <div v-if="!m.fixItem" class="bubble assistant">
     <div class="text" v-html="formatText(m)"></div>
 
     <!-- Extra controls for Get Suggestion results -->
@@ -318,6 +378,22 @@ function formatText(m: ChatMessage): string {
       <button class="suggestion-btn deny" @click="denySuggestion(m.suggestionId)">
         Deny
       </button>
+    </div>
+  </div>
+  
+  <!-- Fix item display -->
+  <div v-else-if="m.fixItem" class="fix-item">
+    <div class="fix-header">
+      <span class="fix-type" :class="m.fixItem.type.toLowerCase().replace(/_/g, '-')">{{ m.fixItem.type }}</span>
+      <span class="fix-line">Line {{ m.fixItem.line }}</span>
+    </div>
+    <div class="fix-body">
+      <p class="fix-why">{{ m.fixItem.why }}</p>
+      <pre class="fix-code"><code>{{ m.fixItem.fix }}</code></pre>
+    </div>
+    <div class="fix-actions">
+      <button class="fix-btn apply" @click="applySuggestion(m.id)">Apply Fix</button>
+      <button class="fix-btn deny" @click="denySuggestion(m.id)">Skip</button>
     </div>
   </div>
 </div>
@@ -335,6 +411,10 @@ function formatText(m: ChatMessage): string {
     <div class="chat-composer">
       <div class="toolbar-row">
         <button class="clear-btn" @click="clearChat">Clear Chat</button>
+        <button class="review-btn" @click="manualReview" :disabled="reviewing" :class="{reviewing}">
+          <span v-if="!reviewing">Review Code</span>
+          <span v-else>Reviewing...</span>
+        </button>
         <div class="settings-wrapper">
           <button class="settings-btn" @click="showSettings = !showSettings" aria-label="Settings">⚙</button>
           <div v-if="showSettings" class="settings-panel">
@@ -424,6 +504,11 @@ function formatText(m: ChatMessage): string {
 .toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; position:relative; }
 .clear-btn { background:rgba(255,255,255,0.07); color:var(--vscode-editor-foreground); border:1px solid rgba(255,255,255,0.18); padding:4px 10px; border-radius:8px; font-size:12px; cursor:pointer; }
 .clear-btn:hover { background:rgba(255,255,255,0.12); }
+.review-btn { background:linear-gradient(135deg, rgba(100,200,255,0.25), rgba(100,200,255,0.15)); color:var(--vscode-editor-foreground); border:1px solid rgba(100,200,255,0.45); padding:4px 12px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:500; transition:.2s; }
+.review-btn:hover:not(:disabled) { background:linear-gradient(135deg, rgba(100,200,255,0.35), rgba(100,200,255,0.20)); transform:translateY(-1px); }
+.review-btn:disabled { opacity:0.6; cursor:not-allowed; }
+.review-btn.reviewing { animation:pulse 1.5s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity:1; } 50% { opacity:0.6; } }
 .settings-wrapper { position:relative; }
 .settings-btn { width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg, rgba(120,255,180,0.25), rgba(120,255,180,0.10)); border:1px solid rgba(120,255,180,0.55); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:16px; color:var(--vscode-editor-foreground); }
 .settings-btn:hover { filter:brightness(1.1); }
@@ -446,4 +531,22 @@ function formatText(m: ChatMessage): string {
 .mode-item.active { background:linear-gradient(135deg, rgba(120,200,255,0.16), rgba(80,160,240,0.10)); font-weight:600; }
 .send-btn { width:44px; height:36px; border-radius:8px; background:var(--vscode-button-background); color:var(--vscode-button-foreground); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; font-weight:600 }
 .composer-hint { color:var(--muted); font-size:11px; margin-left:4px }
+
+/* Fix Item Styles */
+.fix-item { background:linear-gradient(135deg, rgba(255,193,7,0.15), rgba(255,152,0,0.08)); border:1px solid rgba(255,193,7,0.4); border-radius:12px; padding:12px; max-width:600px; display:flex; flex-direction:column; gap:10px; margin:4px 0; }
+.fix-header { display:flex; align-items:center; gap:10px; justify-content:space-between; }
+.fix-type { padding:3px 10px; border-radius:4px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.5px; }
+.fix-type.security { background:linear-gradient(135deg, rgba(244,67,54,0.6), rgba(211,47,47,0.5)); color:#fff; }
+.fix-type.logic-error { background:linear-gradient(135deg, rgba(255,152,0,0.6), rgba(245,127,23,0.5)); color:#fff; }
+.fix-type.dangerous-practice { background:linear-gradient(135deg, rgba(255,193,7,0.6), rgba(255,111,0,0.5)); color:#fff; }
+.fix-line { font-size:12px; font-weight:500; color:rgba(255,255,255,0.7); }
+.fix-body { display:flex; flex-direction:column; gap:8px; }
+.fix-why { margin:0; font-size:13px; color:rgba(255,255,255,0.85); line-height:1.4; }
+.fix-code { background:rgba(0,0,0,0.3); border-radius:6px; padding:8px 10px; font-size:12px; line-height:1.4; margin:0; overflow-x:auto; color:#00ff88; font-family:var(--vscode-editor-font-family, Consolas, monospace); border:1px solid rgba(0,255,136,0.2); }
+.fix-actions { display:flex; gap:8px; justify-content:flex-end; }
+.fix-btn { padding:5px 12px; border-radius:6px; font-size:12px; font-weight:500; cursor:pointer; border:none; transition:.15s; }
+.fix-btn.apply { background:linear-gradient(135deg, rgba(76,175,80,0.6), rgba(56,142,60,0.5)); color:#fff; }
+.fix-btn.apply:hover { background:linear-gradient(135deg, rgba(76,175,80,0.8), rgba(56,142,60,0.7)); transform:translateY(-1px); }
+.fix-btn.deny { background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.7); border:1px solid rgba(255,255,255,0.15); }
+.fix-btn.deny:hover { background:rgba(255,255,255,0.12); }
 </style>

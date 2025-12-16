@@ -186,7 +186,8 @@ def call_groq(message: List[Dict[str, str]] | str, model: str = None, system_pro
 @app.route("/code-review", methods=["POST"])
 def code_review_endpoint():
     """
-    Dedicated endpoint for structured code review, now using ONLY the Groq API.
+    Dedicated endpoint for structured code review.
+    Uses Ollama (server/cluster) first, falls back to Groq (cloud) if unavailable.
     """
     try:
         body = request.get_json(force=True)
@@ -206,38 +207,201 @@ def code_review_endpoint():
         )
         
         user_prompt = f"Please review the code from file '{file_path}'. Specific instructions: {review_instructions or 'None'}\n\n```\n{code_content}\n```"
+        
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ]
 
-        # --- Direct Call to Groq (No Ollama, No Fallback) ---
-        groq_result = call_groq(user_prompt, DEFAULT_GROQ_MODEL, system_prompt)
+        # --- Try Ollama First (Server/Cluster Deployment) ---
+        ollama_result = call_ollama(messages, DEFAULT_OLLAMA_MODEL)
+        
+        if ollama_result["success"]:
+            content = ollama_result["response"].strip()
+            if "Review OK" in content:
+                return jsonify({
+                    "status": "OK", 
+                    "source": "ollama", 
+                    "model": DEFAULT_OLLAMA_MODEL
+                }), 200
+            else:
+                return jsonify({
+                    "status": "FAILED", 
+                    "issues": content.split('\n'), 
+                    "source": "ollama",
+                    "model": DEFAULT_OLLAMA_MODEL
+                }), 200
+        
+        # --- Fallback to Groq (Cloud API) ---
+        app.logger.warning(f"Ollama unavailable for code review: {ollama_result['error']}, falling back to Groq")
+        groq_result = call_groq(messages, DEFAULT_FALLBACK_MODEL)
         
         if not groq_result["success"]:
-            # If Groq fails (e.g., API key issue, network error)
             return jsonify({
-                "error": f"Groq API call failed: {groq_result['error']}",
-                "source": "groq"
-            }), 500
+                "error": f"Both Ollama and Groq failed. Ollama: {ollama_result['error']}, Groq: {groq_result['error']}",
+                "source": "none"
+            }), 503
 
         content = groq_result["response"].strip()
         
-        # --- Evaluate Result ---
         if "Review OK" in content:
             return jsonify({
                 "status": "OK", 
                 "source": "groq", 
-                "model": DEFAULT_GROQ_MODEL
+                "model": DEFAULT_FALLBACK_MODEL,
+                "fallback_reason": ollama_result["error"]
             }), 200
         else:
-            # Issues found
             return jsonify({
                 "status": "FAILED", 
                 "issues": content.split('\n'), 
                 "source": "groq",
-                "model": DEFAULT_GROQ_MODEL
+                "model": DEFAULT_FALLBACK_MODEL,
+                "fallback_reason": ollama_result["error"]
             }), 200
 
     except Exception as e:
         app.logger.error(f"Error in /code-review: {e}")
         return jsonify({"error": str(e)}), 500
+
+@app.route("/review-selection", methods=["POST"])
+def review_selection_endpoint():
+    """
+    Manual code review endpoint for entire file with actionable fixes.
+    Focuses ONLY on critical issues: security, breaking logic, bad practices.
+    Returns structured fixes with line numbers and suggested replacements.
+    """
+    try:
+        body = request.get_json(force=True)
+        code_content = body.get("code", "")
+        file_path = body.get("path", "file")
+
+        if not code_content:
+            return jsonify({"error": "No code provided"}), 400
+
+        system_prompt = (
+            "You are a critical Code Review Bot. Analyze code for ONLY truly critical issues:\n"
+            "- Security vulnerabilities (eval, SQL injection, hardcoded secrets, unsafe deserialization)\n"
+            "- Logic errors that prevent code from working (missing return, infinite loops, type mismatches)\n"
+            "- Dangerous practices (mutable defaults, unsafe file operations, missing null checks on critical paths)\n\n"
+            "IGNORE: minor style, naming, or performance optimizations.\n\n"
+            "For each critical issue, provide:\n"
+            "1. Line number (use exact line numbers from the code)\n"
+            "2. Issue type (SECURITY, LOGIC_ERROR, or DANGEROUS_PRACTICE)\n"
+            "3. Brief explanation (1 sentence max)\n"
+            "4. Suggested fix (the corrected code)\n\n"
+            "Format each fix as:\n"
+            "LINE: <number>\n"
+            "TYPE: <SECURITY|LOGIC_ERROR|DANGEROUS_PRACTICE>\n"
+            "WHY: <one sentence explanation>\n"
+            "FIX: <corrected code line(s)>\n\n"
+            "If code is truly clean, respond ONLY with: 'REVIEW_OK'"
+        )
+        
+        # Add line numbers to help the LLM identify lines
+        lines = code_content.split('\n')
+        numbered_code = '\n'.join(f"{i+1}: {line}" for i, line in enumerate(lines))
+        
+        user_prompt = f"Review this {file_path} file for critical issues:\n\n```\n{numbered_code}\n```"
+        
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ]
+
+        # Try Ollama first (server deployment)
+        ollama_result = call_ollama(messages, DEFAULT_OLLAMA_MODEL)
+        
+        if ollama_result["success"]:
+            content = ollama_result["response"].strip()
+            if "REVIEW_OK" in content:
+                return jsonify({
+                    "status": "OK",
+                    "source": "ollama",
+                    "model": DEFAULT_OLLAMA_MODEL
+                }), 200
+            else:
+                fixes = parse_fixes_from_response(content)
+                return jsonify({
+                    "status": "NEEDS_FIXES" if fixes else "OK",
+                    "fixes": fixes,
+                    "source": "ollama",
+                    "model": DEFAULT_OLLAMA_MODEL
+                }), 200
+        
+        # Fallback to Groq
+        app.logger.warning(f"Ollama unavailable for manual review: {ollama_result['error']}, falling back to Groq")
+        groq_result = call_groq(messages, DEFAULT_FALLBACK_MODEL)
+        
+        if not groq_result["success"]:
+            return jsonify({
+                "error": f"Both backends failed. Ollama: {ollama_result['error']}, Groq: {groq_result['error']}",
+                "source": "none"
+            }), 503
+
+        content = groq_result["response"].strip()
+        
+        if "REVIEW_OK" in content:
+            return jsonify({
+                "status": "OK",
+                "source": "groq",
+                "model": DEFAULT_FALLBACK_MODEL
+            }), 200
+        else:
+            fixes = parse_fixes_from_response(content)
+            return jsonify({
+                "status": "NEEDS_FIXES" if fixes else "OK",
+                "fixes": fixes,
+                "source": "groq",
+                "model": DEFAULT_FALLBACK_MODEL
+            }), 200
+
+    except Exception as e:
+        app.logger.error(f"Error in /review-selection: {e}")
+        return jsonify({"error": str(e)}), 500
+
+def parse_fixes_from_response(response: str) -> List[Dict]:
+    """Parse structured fixes from LLM response.
+    
+    Expected format:
+    LINE: <number>
+    TYPE: <SECURITY|LOGIC_ERROR|DANGEROUS_PRACTICE>
+    WHY: <explanation>
+    FIX: <code>
+    """
+    fixes = []
+    blocks = response.split('\n\n')
+    
+    for block in blocks:
+        lines = block.strip().split('\n')
+        fix = {}
+        current_key = None
+        fix_code_lines = []
+        
+        for line in lines:
+            if line.startswith('LINE:'):
+                try:
+                    fix['line'] = int(line.replace('LINE:', '').strip())
+                except:
+                    pass
+            elif line.startswith('TYPE:'):
+                fix['type'] = line.replace('TYPE:', '').strip()
+            elif line.startswith('WHY:'):
+                fix['why'] = line.replace('WHY:', '').strip()
+                current_key = 'why'
+            elif line.startswith('FIX:'):
+                fix_code_lines = [line.replace('FIX:', '').strip()]
+                current_key = 'fix'
+            elif current_key == 'fix' and line.strip():
+                fix_code_lines.append(line.strip())
+        
+        if fix_code_lines:
+            fix['fix'] = '\n'.join(fix_code_lines)
+        
+        if 'line' in fix and 'type' in fix and 'fix' in fix:
+            fixes.append(fix)
+    
+    return fixes
 
 @app.route("/health", methods=["GET"])
 def health():

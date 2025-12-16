@@ -142,13 +142,13 @@ async function disableManagedHook(opts: { hookPath: string; markerPath: string }
       await fs.promises.unlink(hookPath);
     }
   }
-  if (await fileExists(markerPath)) {
+if (await fileExists(markerPath)) {
     await fs.promises.unlink(markerPath);
   }
 }
 
 function buildHookScript(): string {
-  return `#!/bin/sh\n${HOOK_HEADER}\n\nGIT_ROOT=$(git rev-parse --show-toplevel)\nMARKER_FILE="$GIT_ROOT/.vscode/${MARKER_NAME}"\nif [ ! -f "$MARKER_FILE" ]; then\n  exit 0\nfi\n\nSTAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRT)\nif [ -z "$STAGED_FILES" ]; then\n  exit 0\nfi\n\npy "$GIT_ROOT/backend/llm-review.py" $STAGED_FILES\nSTATUS=$?\nif [ $STATUS -ne 0 ]; then\n  echo "Pre-commit LLM review failed."\n  exit $STATUS\nfi\nexit 0\n`;
+  return `#!/bin/sh\n${HOOK_HEADER}\n\nGIT_ROOT=$(git rev-parse --show-toplevel)\nMARKER_FILE="$GIT_ROOT/.vscode/${MARKER_NAME}"\nif [ ! -f "$MARKER_FILE" ]; then\n  exit 0\nfi\n\nSTAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRT)\nif [ -z "$STAGED_FILES" ]; then\n  exit 0\nfi\n\n# Find a Python interpreter cross-platform (Windows/git-bash & *nix)\nPY_CMD=\nif command -v py >/dev/null 2>&1; then\n  PY_CMD=py\nelif command -v python3 >/dev/null 2>&1; then\n  PY_CMD=python3\nelif command -v python >/dev/null 2>&1; then\n  PY_CMD=python\nelse\n  echo "Python interpreter not found (tried: py, python3, python)."\n  echo "Please install Python or adjust your PATH."\n  exit 1\nfi\n\n"$PY_CMD" "$GIT_ROOT/backend/llm-review.py" $STAGED_FILES\nSTATUS=$?\nif [ $STATUS -ne 0 ]; then\n  echo "Pre-commit LLM review failed."\n  exit $STATUS\nfi\nexit 0\n`;
 }
 
 async function fileExists(p: string): Promise<boolean> {
