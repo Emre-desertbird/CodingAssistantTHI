@@ -91,10 +91,10 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       const serverBackend = 'http://10.10.240.8:30015';
       const localBackend = 'http://localhost:3000';
 
-      // Try server backend first with 2-second timeout
+      // Try server backend first with 3-second timeout
       try {
         const serverTimeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Timeout')), 2000)
+          setTimeout(() => reject(new Error('Timeout')), 3000)
         );
         await Promise.race([
           fetch(`${serverBackend}/health`, { method: 'GET' }),
@@ -107,7 +107,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         // Server unavailable or timed out, try local
         try {
           const localTimeoutPromise = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Timeout')), 2000)
+            setTimeout(() => reject(new Error('Timeout')), 3000)
           );
           await Promise.race([
             fetch(`${localBackend}/health`, { method: 'GET' }),
@@ -198,9 +198,31 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         } catch (e) {
           // Backend unreachable or timed out
           if (backendStatus === 'offline') {
-            // Both backends failed - show error
-            const errorMsg = (e as Error)?.message || String(e);
-            const warningMessage = `❌ CAT Backend Unavailable\n\nError: ${errorMsg}\n\nPlease contact: Raviteja.Boddu@thi.de with this error message.`;
+            // Both backends failed - show user-friendly error
+            const errorRaw = (e as Error)?.message || 'Connection failed';
+            const timestamp = new Date().toISOString();
+            
+            // Explain error type more clearly
+            let errorExplanation: string;
+            if (errorRaw === 'Timeout') {
+              errorExplanation = 'Request timed out - backend did not respond within 3 seconds';
+            } else if (errorRaw.includes('fetch') || errorRaw.includes('Failed')) {
+              errorExplanation = 'Network connection failed - unable to reach backend server';
+            } else {
+              errorExplanation = errorRaw;
+            }
+            
+            const warningMessage = 
+              `❌ CAT Backend Unavailable\n\n` +
+              `Connection Error: ${errorExplanation}\n` +
+              `Timestamp: ${timestamp}\n\n` +
+              `Please try:\n` +
+              `  1. Connect to THI VPN if not already connected\n` +
+              `  2. Click the refresh button to retry\n` +
+              `  3. Check your internet connection\n\n` +
+              `Developers: Run 'py app.py' in backend/ directory\n\n` +
+              `If the problem persists, contact:\n` +
+              `Raviteja.Boddu@thi.de with this error message.`;
 
             webview.postMessage({
               type: 'models-loaded',
