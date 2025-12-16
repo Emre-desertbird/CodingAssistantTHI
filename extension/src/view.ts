@@ -512,9 +512,16 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
             } else {
               promptForLLM = 
                 'You are a coding assistant. The user has selected a fragment of code from their file. ' +
-                'Provide a clear and concise summary of what this code does. ' +
-                'Explain the purpose, key logic, and any important details.\n\n' +
                 'Consider the context of the entire file.\n\n' +
+                'Task: Explain the selected code fragment in 1 - 2 sentences and what the input/output is..\n\n' +
+                'Rules:\n' +
+                '- Do not speculate beyond what can be inferred from the code and file context.\n' +
+                '- Be concise and technically precise.\n' +
+                '- Use the structure exactly as specified.\n\n' +
+                'Response Structure:\n' +
+                '1. Summary: <your summary here>\n' +
+                '2. Input: <describe inputs>\n' +
+                '3. Output: <describe outputs>\n\n' +
                 'Full file content:\n' + fullFileContent + '\n' +
                 'Selected code:\n' + selectionCode;
             }
