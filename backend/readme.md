@@ -39,3 +39,11 @@ python app.py
 ```
 python test_request.py
 ```
+
+(Quickstart the backend for windows:
+cd backend
+py -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+py app.py
+)

@@ -12,13 +12,26 @@ interface ChatMessage {
   suggestionId?: string;
 }
 
+interface ModelInfo {
+  name: string;
+  size?: number;
+  parameter_size?: string;
+  family?: string;
+}
+
 const vscode = inject<any>('vscode');
 const messages = ref<ChatMessage[]>([
-  { id: 'm1', role: 'assistant', text: 'Welcome — this is your chat view.', ts: Date.now() }
+  { id: 'm1', role: 'assistant', text: 'Welcome — select a model and start chatting!', ts: Date.now() }
 ]);
 const modes = ['get-suggestions','chat','code-summary'];
 const selectedMode = ref('chat');
 const showModeMenu = ref(false);
+
+// Model selection
+const models = ref<ModelInfo[]>([]);
+const selectedModel = ref<string>('');
+const modelsLoading = ref(true);
+const modelsSource = ref<string>('');
 const preCommitEnabled = ref(true);
 const errorFinderEnabled = ref(true);
 
@@ -53,21 +66,40 @@ watch(messages, () => {
   });
 }, { deep: true });
 
-// Load chat history from backend on mount
+// Load chat history and models from backend on mount
 onMounted(async () => {
   try {
     vscode?.postMessage({
       type: 'load-history-request',
+    });
+    vscode?.postMessage({
+      type: 'fetch-models',
     });
   } catch (err) {
     console.error('Failed to request history:', err);
   }
 });
 
+const refreshModels = () => {
+  modelsLoading.value = true;
+  vscode?.postMessage({ type: 'fetch-models' });
+};
+
 const sendChat = () => {
   const raw = messageText.value ?? '';
   const text = raw.trim();
   const mode = selectedMode.value;
+
+  // Validate model selection
+  if (!selectedModel.value) {
+    messages.value.push({
+      id: `s-${Date.now()}`,
+      role: 'system',
+      text: 'Please select a model first.',
+      ts: Date.now()
+    });
+    return;
+  }
 
   // For get-suggestions mode, we allow empty text
   let userText = text || '';
@@ -106,6 +138,7 @@ const sendChat = () => {
   vscode?.postMessage({
     type: 'chat-send',
     mode,
+    model: selectedModel.value,
     message: {
       ...msg,
       text: text || '', // Send the actual user input (empty or instructions)
@@ -175,6 +208,27 @@ const onMessage = (ev: MessageEvent) => {
       messages.value = [
         { id: `c-${Date.now()}`, role: 'system', text, ts: Date.now() }
       ];
+    }
+    return;
+  }
+
+  if (data?.type === 'models-loaded') {
+    models.value = data.models || [];
+    modelsSource.value = data.source || 'unknown';
+    modelsLoading.value = false;
+    // Set default model if available
+    if (data.default && !selectedModel.value) {
+      selectedModel.value = data.default;
+    } else if (models.value.length > 0 && !selectedModel.value) {
+      selectedModel.value = models.value[0].name;
+    }
+    if (data.warning) {
+      messages.value.push({
+        id: `w-${Date.now()}`,
+        role: 'system',
+        text: data.warning,
+        ts: Date.now()
+      });
     }
     return;
   }
@@ -299,6 +353,16 @@ function formatText(m: ChatMessage): string {
           </div>
         </div>
       </div>
+      <div class="model-selector-row">
+        <select v-model="selectedModel" :disabled="modelsLoading" class="model-dropdown">
+          <option value="" disabled>{{ modelsLoading ? 'Loading models...' : 'Select a model' }}</option>
+          <option v-for="m in models" :key="m.name" :value="m.name">
+            {{ m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
+          </option>
+        </select>
+        <button @click="refreshModels" class="refresh-btn" :disabled="modelsLoading" title="Refresh models">🔄</button>
+        <span v-if="modelsSource" :class="['source-badge', modelsSource]">{{ modelsSource }}</span>
+      </div>
       <div class="composer-wrapper">
         <div class="composer-input-row">
           <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown" :placeholder="selectedMode === 'get-suggestions' ? 'Optional: add instructions for the suggestion (Enter to send)' : 'Type your message... (Enter to send)'" rows="1" class="composer-textarea"></textarea>
@@ -321,6 +385,17 @@ function formatText(m: ChatMessage): string {
 <style scoped>
  .chat-card { display:flex; flex-direction:column; height:100%; margin:0 -8px; background:transparent; border:none; box-shadow:none; padding:0;}
  .chat-window { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:10px 10px; display:flex; flex-direction:column; gap:10px; min-height:0; box-sizing:border-box }
+
+.model-selector-row { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--vscode-panel-border); }
+.model-dropdown { flex:1; padding:6px 10px; border:1px solid var(--vscode-input-border); background:var(--vscode-input-background); color:var(--vscode-input-foreground); border-radius:4px; font-size:12px; cursor:pointer; }
+.model-dropdown:disabled { opacity:0.6; cursor:not-allowed; }
+.refresh-btn { padding:4px 8px; border:1px solid var(--vscode-button-border); background:var(--vscode-button-background); color:var(--vscode-button-foreground); border-radius:4px; cursor:pointer; font-size:12px; }
+.refresh-btn:hover:not(:disabled) { background:var(--vscode-button-hoverBackground); }
+.refresh-btn:disabled { opacity:0.6; cursor:not-allowed; }
+.source-badge { padding:4px 8px; border-radius:4px; font-size:11px; font-weight:500; }
+.source-badge.ollama { background:#4CAF50; color:white; }
+.source-badge.groq { background:#FF9800; color:white; }
+.source-badge.unknown { background:#9E9E9E; color:white; }
 
 .chat-row { display:flex; }
  .row-inner { display:flex; align-items:flex-end; gap:8px; width:100%; }
