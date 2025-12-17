@@ -1,37 +1,54 @@
-## THI Coding Assistant (CAT)
+# Extension Structure
 
-A VS Code assistant view under the Activity Bar container "CAT" that provides chat, code suggestions/summaries for selections, manual reviews with inline fixes, model selection, and a managed pre-commit hook toggle.
+## Core Components
 
-### Features
-- Assistant view under Activity Bar container "CAT" with a chat-first panel
-- Modes: chat, get-suggestions for the current selection, and code-summary for the current selection
-- Manual code review for the active file, with inline apply/skip actions for suggested fixes
-- Model selector with backend auto-discovery (prefers server, falls back to local) and refresh control
-- Pre-commit hook toggle in settings (enabled by default) to manage the managed git hook
-- Session chat history (view vs. context clear options) and auto-scroll; Enter sends, Shift+Enter adds newline
+### Extension Core (`src/`)
 
-### Develop
-From the repository root, the extension lives in the `extension/` folder.
+- **`extension.ts`** - Entry point, registers webview provider and commands
+- **`bus.ts`** - Message bus between extension and webview, pre-commit hook management
+- **`view.ts`** - Webview provider that loads the Vue UI, manages webview lifecycle
+- **`config.ts`** - Centralized backend URLs (server + local)
 
-1) Build once (webview + extension)
-```
+### Webview UI (`webview/src/`)
+
+- **`ChatPanel.vue`** - Main chat and mode selection UI (chat, suggestions, code-summary)
+- **`main.ts`** - Webview entry point, renders ChatPanel
+- **`styles.css`** - UI styling
+
+### Resources
+
+- `resources/` - Icons for Activity Bar (assistant-dark.svg)
+
+## Features
+
+- **Chat Mode** - Conversation with AI backend
+- **Suggestions** - Code improvement suggestions for selected text
+- **Code Summary** - Summary of selected code
+- **Manual Review** - Review active file with inline fixes
+- **Pre-commit Hook** - Toggle managed git hook in settings
+- **Model Auto-Discovery** - Prefers server backend, falls back to local
+
+## Development
+
+From the repository root:
+
+```bash
+# Build webview + compile extension
 cd extension
 npm run build
-```
 
-2) Launch Extension Development Host
-```
+# Launch extension in debug window
 code --extensionDevelopmentPath=$(pwd)
+
+# Or from root
+npm run extension:compile
+npm run extension:watch  # For live recompilation
 ```
 
-### Using the view
-- Open the "CAT" container in the Activity Bar (cat-like button)
-- Use the mode menu in the composer to pick chat, get-suggestions (requires a selection), or code-summary (requires a selection)
-- Use "Review Code" to run a manual review of the active file and apply/skip fixes inline
-- Settings (gear) lets you toggle the managed pre-commit hook
-- Enter sends, Shift+Enter adds a newline
+## Configuration
 
-### Notes
-- The extension auto-discovers a backend (prefers the server endpoint, falls back to local). Use the refresh button if connectivity changes.
-- Get-suggestions and code-summary require a text selection; manual review runs on the active file.
-- Pre-commit hook is enabled by default and can be toggled in settings; results are shown in your terminal.
+**Backend URLs**: `src/config.ts`
+- `SERVER_BACKEND` - Production backend
+- `LOCAL_BACKEND` - Local development backend
+
+See [main README](../README.md) for complete setup instructions.

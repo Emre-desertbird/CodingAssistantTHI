@@ -24,25 +24,6 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   // Register a second sidebar view for chat-only UI (separate, draggable/minimizable)
-  // Toolbar commands
-  context.subscriptions.push(
-    vscode.commands.registerCommand('codingassistant.run', () => {
-      vscode.window.showInformationMessage('Run requested…');
-      postToAssistant({ type: 'status', message: 'Running…' });
-    }),
-    vscode.commands.registerCommand('codingassistant.test', () => {
-      vscode.window.showInformationMessage('Test requested…');
-      postToAssistant({ type: 'status', message: 'Testing…' });
-    }),
-    vscode.commands.registerCommand('codingassistant.chat', async () => {
-      const text = await vscode.window.showInputBox({ prompt: 'Message to AI' });
-      if (text) postToAssistant({ type: 'chat', text });
-    }),
-    vscode.commands.registerCommand('codingassistant.applyAll', async () => {
-      await vscode.commands.executeCommand('workbench.action.files.save');
-      postToAssistant({ type: 'applyAll' });
-    })
-  );
 
   // Restore pre-commit toggle from workspace state (default: enabled)
   const saved = context.workspaceState.get<boolean>('precommit.enabled');

@@ -14,7 +14,6 @@ interface Suggestion {
 export type FromWebview =
   | { type: 'run' }
   | { type: 'test' }
-  | { type: 'applyAll' }
   | { type: 'suggestion-action'; action: 'view' | 'accept' | 'reject'; suggestion: Suggestion }
   | { type: 'toggle-precommit'; enabled: boolean };
 
@@ -30,10 +29,6 @@ export function wireWebviewMessaging(webview: vscode.Webview, ctx: vscode.Extens
       case 'test':
         vscode.window.showInformationMessage('Test triggered');
         webview.postMessage({ type: 'status', message: 'Testing…' } as ToWebview);
-        break;
-      case 'applyAll':
-        await applyAllSampleEdit();
-        webview.postMessage({ type: 'status', message: 'Applied all.' } as ToWebview);
         break;
       case 'suggestion-action':
         switch (msg.action) {
@@ -60,16 +55,6 @@ export function wireWebviewMessaging(webview: vscode.Webview, ctx: vscode.Extens
     }
   }, undefined, ctx.subscriptions);
   return onMsg;
-}
-
-async function applyAllSampleEdit() {
-  const editor = vscode.window.activeTextEditor;
-  if (!editor) return;
-  const edit = new vscode.WorkspaceEdit();
-  const uri = editor.document.uri;
-  edit.insert(uri, new vscode.Position(0, 0), '// [Assistant] Applied a fix\n');
-  await vscode.workspace.applyEdit(edit);
-  await editor.document.save();
 }
 
 const HOOK_HEADER = '# thiCodingAssistant managed pre-commit hook';

@@ -6,7 +6,7 @@
   "engines": { "vscode": "^1.93.0" },
   "main": "./dist/extension.js",
   "activationEvents": [
-
+    "onView:codingAssistant.view"
   ],
   "contributes": {
     
@@ -24,8 +24,7 @@
       "thi-coding-assistant": [
         { "id": "codingAssistant.view", "name": "Coding Assistant THI", "type": "webview", "icon": "resources/assistant-dark.svg" }
       ]
-    },
-    "menus": {}
+    }
   },
   "scripts": {
     "prebuild": "npm install",
@@ -38,9 +37,9 @@
     "package": "vsce package"
   },
   "devDependencies": {
-    "@types/node": "^20",
-    "@types/vscode": "^1.93.0",
-    "concurrently": "^9.0.0",
+    "@types/node": "^22",
+    "@types/vscode": "^1.107.0",
+    "concurrently": "^9.2.1",
     "typescript": "^5.4.0",
     "vsce": "^2.15.0"
   }
