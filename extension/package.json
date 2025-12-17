@@ -5,9 +5,7 @@
   "publisher": "PROJECT.3",
   "engines": { "vscode": "^1.93.0" },
   "main": "./dist/extension.js",
-  "activationEvents": [
-    "onView:codingAssistant.view"
-  ],
+  
   "contributes": {
     
     "viewsContainers": {
