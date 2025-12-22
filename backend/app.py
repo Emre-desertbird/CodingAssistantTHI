@@ -6,7 +6,7 @@ from chat_history import format_history_for_llm
 
 # ------------------------------------------------------------
 # Flask Backend with Groq (Primary) integrating chat history.
-# Ollama used for chat fallback; Groq used for code review.
+# Ollama used for chat fal\lback; Groq used for code review.
 # ------------------------------------------------------------
 
 # Load environment variables from password.env
@@ -123,6 +123,7 @@ def call_ollama(message: List[Dict[str, str]] | str, model: str = None, system_p
         )
         
         if response.status_code == 200:
+            report_usage_to_model_manager(model)
             result = response.json()
             content = result.get("message", {}).get("content", "")
             return {"success": True, "response": content, "error": None}
@@ -344,7 +345,6 @@ def review_selection_endpoint():
         ollama_result = call_ollama(messages, DEFAULT_OLLAMA_MODEL)
         
         if ollama_result["success"]:
-            report_usage_to_model_manager(DEFAULT_OLLAMA_MODEL)
             content = ollama_result["response"].strip()
             if "REVIEW_OK" in content:
                 return jsonify({
