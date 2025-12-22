@@ -27,11 +27,13 @@ DEFAULT_OLLAMA_MODEL = os.getenv("DEFAULT_OLLAMA_MODEL", "qwen2.5-coder:7b")
 DEFAULT_FALLBACK_MODEL = os.getenv("DEFAULT_FALLBACK_MODEL", "qwen/qwen3-32b")
 DEFAULT_GROQ_MODEL = os.getenv("DEFAULT_GROQ_MODEL", "llama-3.1-8b-instant")
 
+MODEL_MANAGER_URL = os.getenv("MODEL_MANAGER_URL", "http://model-manager-service.model-hosting.svc.cluster.local:8080")
+
 # Timeout for Ollama requests (seconds)
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "30"))
 
 # --- LLM Helper Functions (Unchanged) ---
-    
+
 @app.route("/chat", methods=["POST"])
 def chat():
     """
@@ -133,6 +135,7 @@ def call_ollama(message: List[Dict[str, str]] | str, model: str = None, system_p
         return {"success": False, "response": None, "error": "Cannot connect to Ollama"}
     except Exception as e:
         return {"success": False, "response": None, "error": str(e)}
+    
 def call_groq(message: List[Dict[str, str]] | str, model: str = None, system_prompt: Optional[str] = None) -> dict:
     """
     Call the Groq API for chat completion (used directly for code review).
@@ -341,6 +344,7 @@ def review_selection_endpoint():
         ollama_result = call_ollama(messages, DEFAULT_OLLAMA_MODEL)
         
         if ollama_result["success"]:
+            report_usage_to_model_manager(DEFAULT_OLLAMA_MODEL)
             content = ollama_result["response"].strip()
             if "REVIEW_OK" in content:
                 return jsonify({
@@ -430,6 +434,20 @@ def parse_fixes_from_response(response: str) -> List[Dict]:
             fixes.append(fix)
     
     return fixes
+
+def report_usage_to_model_manager(model_name: str, source: str = "ollama"):
+        """
+        Report model usage to the Model Manager for tracking/ranking.
+        This is fire-and-forget - failures are logged but don't affect the response.
+        """
+        try:
+            requests.post(
+                f"{MODEL_MANAGER_URL}/api/usage/track",
+                json={"model": model_name, "source": source},
+                timeout=2  # Short timeout - don't delay user response
+            )
+        except Exception as e:
+            app.logger.debug(f"Failed to report usage to model-manager: {e}")
 
 @app.route("/health", methods=["GET"])
 def health():
