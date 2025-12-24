@@ -559,36 +559,64 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
             if (userText.trim()) {
               promptForLLM = userText.trim();
             } else {
-              promptForLLM = 
-                'You are a coding assistant. The user has selected a fragment of code from their file. ' +
-                'Improve this code while keeping the behavior the same. ' +
-                'Make it more readable, idiomatic, and robust. ' +
-                '\n\nIMPORTANT: Return ONLY the exact code replacement for the selected section. ' +
-                'Do NOT include function signatures, decorators, or any wrapper code. ' +
-                'Do NOT include any explanations, markdown, code blocks, or comments.\n\n' +
-                'Consider the context of the entire file.\n\n' +
-                'Full file content:\n' + fullFileContent + '\n\n' +
-                'Selected code to improve:\n' + selectionCode;
+              promptForLLM =
+                'You are a code transformation engine. ' +
+                'The user selected a fragment of code from a file. ' +
+                'Your task is to improve ONLY that fragment while preserving its original behavior and intent. ' +
+
+                '\n\nSTRICT OUTPUT RULES:' +
+                '\n- Output ONLY the improved code for the selected fragment.' +
+                '\n- Do NOT include explanations, comments, markdown, backticks, or natural language.' +
+                '\n- Do NOT repeat the original code unless no improvement is necessary.' +
+                '\n- If no meaningful improvement is possible or you are unsure, return the ORIGINAL code unchanged.' +
+                '\n- The output must be directly replaceable in the source file.' +
+
+                '\n\nALLOWED IMPROVEMENTS (only if applicable):' +
+                '\n- Improve readability and structure' +
+                '\n- Improve robustness or correctness' +
+                '\n- Fix obvious bugs' +
+                '\n- Simplify logic without changing behavior' +
+
+                '\n\nDISALLOWED:' +
+                '\n- Changing public APIs' +
+                '\n- Introducing new dependencies' +
+                '\n- Changing behavior unless fixing a bug' +
+
+                '\n\nConsider the full file ONLY as context (read-only).' +
+
+                '\n\nFull file content:\n' + fullFileContent +
+                '\n\nSelected code to improve:\n' + selectionCode;
             }
           } else if (isSummaryMode) {
             // Code summary mode
             if (userText.trim()) {
               promptForLLM = userText.trim();
             } else {
-              promptForLLM = 
-                'You are a coding assistant. The user has selected a fragment of code from their file. ' +
-                'Consider the context of the entire file.\n\n' +
-                'Task: Explain the selected code fragment in 1 - 2 sentences and what the input/output is..\n\n' +
-                'Rules:\n' +
-                '- Do not speculate beyond what can be inferred from the code and file context.\n' +
-                '- Be concise and technically precise.\n' +
-                '- Use the structure exactly as specified.\n\n' +
-                'Response Structure:\n' +
-                '1. Summary: <your summary here>\n' +
-                '2. Input: <describe inputs>\n' +
-                '3. Output: <describe outputs>\n\n' +
-                'Full file content:\n' + fullFileContent + '\n' +
-                'Selected code:\n' + selectionCode;
+              promptForLLM =
+                'You are a code analysis engine. ' +
+                'The user selected a fragment of code from a file. ' +
+                'Your task is to explain what this code does, based strictly on the code and its file context. ' +
+
+                '\n\nSTRICT RULES:' +
+                '\n- Do NOT speculate beyond what is directly inferable from the code.' +
+                '\n- Do NOT repeat or quote the code.' +
+                '\n- Do NOT include examples or pseudocode.' +
+                '\n- Be concise, technical, and precise.' +
+
+                '\n\nLENGTH CONSTRAINTS:' +
+                '\n- Summary: exactly 1 sentence.' +
+                '\n- Behavior: exactly 1 sentence.' +
+                '\n- Effects: exactly 1 short sentence.' +
+
+                '\n\nRESPONSE STRUCTURE (use exactly this format):' +
+                '\n 1. **Summary**: <overall purpose of the code>' +
+                '\n 2. **Behavior**: <core logic or decision-making>' +
+                '\n 3. **Effects**: <return value and/or side effects>' +
+
+                '\n\nUse the full file ONLY as context (read-only).' +
+
+                '\n\nFull file content:\n' + fullFileContent +
+                '\n\nSelected code:\n' + selectionCode;
             }
           }
         }
