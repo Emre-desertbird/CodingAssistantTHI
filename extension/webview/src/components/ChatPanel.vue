@@ -593,8 +593,15 @@ function formatText(m: ChatMessage): string {
 .fix-code { background:rgba(0,0,0,0.3); border-radius:6px; padding:8px 10px; font-size:12px; line-height:1.4; margin:0; overflow-x:auto; color:#00ff88; font-family:var(--vscode-editor-font-family, Consolas, monospace); border:1px solid rgba(0,255,136,0.2); }
 .fix-actions { display:flex; gap:8px; justify-content:flex-end; }
 .fix-btn { padding:5px 12px; border-radius:6px; font-size:12px; font-weight:500; cursor:pointer; border:none; transition:.15s; }
-.fix-btn.apply { background:linear-gradient(135deg, rgba(76,175,80,0.6), rgba(56,142,60,0.5)); color:#fff; }
-.fix-btn.apply:hover { background:linear-gradient(135deg, rgba(76,175,80,0.8), rgba(56,142,60,0.7)); transform:translateY(-1px); }
+.fix-btn.apply { background:linear-gradient(135deg, rgba(255,193,7,0.55), rgba(255,152,0,0.45)); color:#fff; border:1px solid rgba(255,193,7,0.65); }
+.fix-btn.apply:hover { background:linear-gradient(135deg, rgba(255,193,7,0.75), rgba(255,152,0,0.65)); transform:translateY(-1px); }
 .fix-btn.deny { background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.7); border:1px solid rgba(255,255,255,0.15); }
 .fix-btn.deny:hover { background:rgba(255,255,255,0.12); }
+
+.suggestion-actions { display:flex; gap:8px; margin-top:8px; justify-content:flex-end; }
+.suggestion-btn { padding:5px 12px; border-radius:6px; font-size:12px; font-weight:500; cursor:pointer; border:none; transition:.15s; }
+.suggestion-btn.apply { background:linear-gradient(135deg, rgba(100,255,160,0.45), rgba(60,200,140,0.35)); color: #eafff4; border:1px solid rgba(100,255,160,0.55); }
+.suggestion-btn.apply:hover { background:linear-gradient(135deg, rgba(100,255,160,0.60), rgba(60,200,140,0.50)); transform:translateY(-1px); }
+.suggestion-btn.deny { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.65); border:1px solid rgba(255,255,255,0.18); }
+.suggestion-btn.deny:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.85); }
 </style>
