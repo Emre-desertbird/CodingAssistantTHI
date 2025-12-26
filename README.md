@@ -19,7 +19,7 @@ npm run install:all
 #   GROQ_API_KEY=your_api_key_here
 
 # 3. Start
-start-dev.bat
+.\start-dev.bat
 ```
 
 **Get API Key**: Free at [console.groq.com](https://console.groq.com/)
