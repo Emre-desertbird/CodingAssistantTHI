@@ -58,6 +58,7 @@ export function wireWebviewMessaging(webview: vscode.Webview, ctx: vscode.Extens
 }
 
 const HOOK_HEADER = '# thiCodingAssistant managed pre-commit hook';
+const MARKER_FILE = 'precommit-active.marker';
 
 export async function togglePreCommitHook(enabled: boolean, ctx: vscode.ExtensionContext, extensionPath: string) {
   const workspaceRoot = getWorkspaceRoot();
@@ -73,10 +74,13 @@ export async function togglePreCommitHook(enabled: boolean, ctx: vscode.Extensio
     return;
   }
   const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
+  const markerPath = path.join(ctx.globalStorageUri.fsPath, MARKER_FILE);
+  await fs.promises.mkdir(path.dirname(markerPath), { recursive: true });
 
   try {
     if (enabled) {
-      await enableManagedHook({ rootPath: gitRoot, hookPath });
+      await enableManagedHook({ rootPath: gitRoot, hookPath, markerPath });
+      await fs.promises.writeFile(markerPath, 'active', 'utf8');
       try {
         await runGitCommand(gitRoot, ['config', 'cat.precommit-enabled', 'true']);
       } catch (e) {
@@ -91,7 +95,8 @@ export async function togglePreCommitHook(enabled: boolean, ctx: vscode.Extensio
       }
       vscode.window.showInformationMessage('Pre-commit hook enabled for this workspace');
     } else {
-      await disableManagedHook({ hookPath });
+      await disableManagedHook({ hookPath, markerPath });
+      try { await fs.promises.unlink(markerPath); } catch {}
       try {
         await runGitCommand(gitRoot, ['config', 'cat.precommit-enabled', 'false']);
       } catch (e) {
@@ -118,7 +123,9 @@ export async function disablePrecommitOnDeactivate(ctx: vscode.ExtensionContext)
   const gitRoot = await findGitRoot(workspaceRoot);
   if (!gitRoot) return;
   const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
-  await disableManagedHook({ hookPath });
+  const markerPath = path.join(ctx.globalStorageUri.fsPath, MARKER_FILE);
+  await disableManagedHook({ hookPath, markerPath });
+  try { await fs.promises.unlink(markerPath); } catch {}
   // Do not change user's saved preference in workspaceState or repo config here.
   // We only remove the hook temporarily; activation restores based on last choice.
 }
@@ -173,23 +180,27 @@ async function runGitCommand(rootPath: string, args: string[]): Promise<void> {
   });
 }
 
-async function enableManagedHook(opts: { rootPath: string; hookPath: string }) {
-  const { hookPath, rootPath } = opts;
+async function enableManagedHook(opts: { rootPath: string; hookPath: string; markerPath: string }) {
+  const { hookPath, rootPath, markerPath } = opts;
   await fs.promises.mkdir(path.dirname(hookPath), { recursive: true });
   if (await fileExists(hookPath)) {
     const existing = await fs.promises.readFile(hookPath, 'utf8');
     if (!existing.includes(HOOK_HEADER)) throw new Error('A pre-commit hook already exists and is not managed by thiCodingAssistant.');
   }
   const hookScript = await getHookScriptFromBackend(rootPath);
-  await fs.promises.writeFile(hookPath, hookScript, { encoding: 'utf8' });
+  const guarded = addActivationGuard(hookScript, markerPath);
+  await fs.promises.writeFile(hookPath, guarded, { encoding: 'utf8' });
   await fs.promises.chmod(hookPath, 0o755);
 }
 
-async function disableManagedHook(opts: { hookPath: string }) {
-  const { hookPath } = opts;
+async function disableManagedHook(opts: { hookPath: string; markerPath?: string }) {
+  const { hookPath, markerPath } = opts;
   if (await fileExists(hookPath)) {
     const existing = await fs.promises.readFile(hookPath, 'utf8');
     if (existing.includes(HOOK_HEADER)) await fs.promises.unlink(hookPath);
+  }
+  if (markerPath) {
+    try { await fs.promises.unlink(markerPath); } catch {}
   }
 }
 
@@ -215,4 +226,49 @@ async function fileExists(p: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function addActivationGuard(script: string, markerPath: string): string {
+  const guard = `MARKER="${markerPath.replace(/"/g, '\\"')}"
+if [ ! -f "$MARKER" ]; then
+  echo "[HOOK] thiCodingAssistant inactive; skipping" >&2
+  exit 0
+fi
+`;
+  if (script.startsWith('#!')) {
+    const nl = script.indexOf('\n');
+    if (nl === -1) return `${script}\n${guard}`;
+    return `${script.slice(0, nl + 1)}${guard}${script.slice(nl + 1)}`;
+  }
+  return `#!/bin/sh\n${guard}${script}`;
+}
+
+function addActivationGuard(script: string, markerPath: string): string {
+  const guard = `MARKER="${markerPath.replace(/"/g, '\\"')}"
+if [ ! -f "$MARKER" ]; then
+  echo "[HOOK] thiCodingAssistant inactive; skipping" >&2
+  exit 0
+fi
+`;
+  if (script.startsWith('#!')) {
+    const nl = script.indexOf('\n');
+    if (nl === -1) return `${script}\n${guard}`;
+    return `${script.slice(0, nl + 1)}${guard}${script.slice(nl + 1)}`;
+  }
+  return `#!/bin/sh\n${guard}${script}`;
+}
+
+function addActivationGuard(script: string, markerPath: string): string {
+  const guard = `MARKER="${markerPath.replace(/"/g, '\\"')}"
+if [ ! -f "$MARKER" ]; then
+  echo "[HOOK] thiCodingAssistant inactive; skipping" >&2
+  exit 0
+fi
+`;
+  if (script.startsWith('#!')) {
+    const nl = script.indexOf('\n');
+    if (nl === -1) return `${script}\n${guard}`;
+    return `${script.slice(0, nl + 1)}${guard}${script.slice(nl + 1)}`;
+  }
+  return `#!/bin/sh\n${guard}${script}`;
 }

@@ -36,3 +36,5 @@ webview/**
 # Exclude miscellaneous temporary files
 **/*.bak
 **/*.tmp
+**/.DS_Store
+node_modules/**
