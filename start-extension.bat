@@ -10,9 +10,10 @@ echo ========================================
 echo.
 echo Starting VS Code extension...
 
-cd extension
+REM Compile the extension, then open VS Code with the workspace folder
+cd /d %~dp0extension
 call npm run compile
-code --extensionDevelopmentPath="%cd%"
+code --extensionDevelopmentPath="%~dp0extension" "%~dp0"
 
 echo.
 echo Extension started!

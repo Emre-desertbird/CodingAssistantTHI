@@ -13,8 +13,9 @@ timeout /t 3 /nobreak >nul
 
 echo.
 echo [2/2] Starting VS Code Extension Host...
-cd /d %~dp0extension
-code --extensionDevelopmentPath=%~dp0extension
+REM Open the repo folder as a workspace so the extension sees it
+REM and run the extension in development mode at the same time.
+code --extensionDevelopmentPath=%~dp0extension "%~dp0"
 
 echo.
 echo ===================================
