@@ -51,7 +51,7 @@
     "watch-ext": "tsc -p . -w",
     "watch-web": "cd webview && npm run dev",
 
-    "package": "vsce package"
+    "package": "vsce package --no-dependencies --githubBranch publication-branch"
   },
 
   "devDependencies": {
@@ -62,4 +62,3 @@
     "vsce": "^2.15.0"
   }
 }
-
