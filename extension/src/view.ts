@@ -192,6 +192,22 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
     } catch {}
 
     webview.onDidReceiveMessage(async (msg) => {
+            // Handle selection check from webview for suggestion/summary modes
+            if (msg.type === 'check-selection') {
+              const mode = msg.mode;
+              let hasSelection = false;
+              const editor = vscode.window.activeTextEditor;
+              if (editor) {
+                const sel = editor.selection;
+                hasSelection = !sel.isEmpty && editor.document.getText(sel).trim().length > 0;
+              }
+              webview.postMessage({
+                type: 'selection-check-result',
+                hasSelection,
+                mode,
+              });
+              return;
+            }
       if (!msg || !msg.type) return;
 
       // 0) Load chat history from backend
@@ -540,11 +556,20 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         fullFileContent = document.getText();
 
         if (!selectionCode.trim()) {
-          vscode.window.showErrorMessage(
-            isSuggestionMode
-              ? 'Please select the code to get a suggestion for.'
-              : 'Please select the code to summarize.'
-          );
+          const errorMsg = isSuggestionMode
+            ? 'Please select the code to get a suggestion for.'
+            : 'Please select the code to summarize.';
+          vscode.window.showErrorMessage(errorMsg);
+          webview.postMessage({
+            type: isSuggestionMode ? 'suggestion-receive' : 'chat-receive',
+            message: {
+              id: `s-${Date.now()}`,
+              role: 'system',
+              text: errorMsg,
+              ts: Date.now(),
+              mode,
+            },
+          });
           return;
         }
       }

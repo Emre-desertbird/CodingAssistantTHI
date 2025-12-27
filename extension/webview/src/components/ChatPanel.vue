@@ -30,9 +30,7 @@ const vscode = inject<any>('vscode');
 const messages = ref<ChatMessage[]>([
   { id: 'm1', role: 'assistant', text: 'Welcome — select a model and start chatting!', ts: Date.now() }
 ]);
-const modes = ['get-suggestions','chat','code-summary'];
 const selectedMode = ref('chat');
-const showModeMenu = ref(false);
 
 // Model selection
 const models = ref<ModelInfo[]>([]);
@@ -92,10 +90,11 @@ const refreshModels = () => {
   vscode?.postMessage({ type: 'fetch-models' });
 };
 
+
 const sendChat = () => {
+  const mode = selectedMode.value;
   const raw = messageText.value ?? '';
   const text = raw.trim();
-  const mode = selectedMode.value;
 
   // Validate model selection
   if (!selectedModel.value) {
@@ -108,17 +107,22 @@ const sendChat = () => {
     return;
   }
 
-  // For get-suggestions mode, we allow empty text
-  let userText = text || '';
+  // For chat mode: block empty or whitespace-only messages
+  if (mode === 'chat' && !text) {
+    return;
+  }
 
-  // For suggestion mode: add the "Getting suggestions..." message as user text
-  if (mode === 'get-suggestions') {
+
+
+  // For get-suggestions/code-summary: if input is present, always allow sending
+  let userText = text || '';
+  if (mode === 'get-suggestions' && !text) {
     userText = 'Getting suggestions for the selected code...';
   }
-  // For summary mode: add a friendly status text if user did not type anything
   if (mode === 'code-summary' && !text) {
     userText = 'Summarizing the selected code...';
   }
+
   const msg: ChatMessage = {
     id: `u-${Date.now()}`,
     role: 'user',
@@ -154,6 +158,37 @@ const sendChat = () => {
 
   messageText.value = '';
 };
+// Listen for selection check result from extension
+onMounted(() => {
+  window.addEventListener('message', (ev: MessageEvent) => {
+    const data = ev.data;
+    if (data?.type === 'selection-check-result') {
+      const { hasSelection, mode } = data;
+      if (!hasSelection) {
+        messages.value.push({
+          id: `s-${Date.now()}`,
+          role: 'system',
+          text: mode === 'get-suggestions'
+            ? 'Please select code in the editor or enter instructions.'
+            : 'Please select code in the editor or enter a question.',
+          ts: Date.now()
+        });
+        return;
+      }
+      // If selection exists, trigger sendChat again (now it will pass the check)
+      // But prevent infinite loop by passing a flag
+      sendChatWithSelectionOverride();
+    }
+  });
+});
+
+// Helper to allow sendChat to proceed when selection is present
+let selectionOverride = false;
+function sendChatWithSelectionOverride() {
+  selectionOverride = true;
+  sendChat();
+  selectionOverride = false;
+}
 
 
 const onComposerKeydown = (ev: KeyboardEvent) => {
@@ -163,21 +198,19 @@ const onComposerKeydown = (ev: KeyboardEvent) => {
   }
 };
 
-// Called when user selects a mode. Notifies host (view.ts) to run mode logic.
-const onModeSelect = (newMode: string) => {
-  selectedMode.value = newMode;
-  showModeMenu.value = false;
-
-  // Example: notify extension host when mode changes
+function setMode(mode: string) {
+  if (selectedMode.value === mode) {
+    selectedMode.value = 'chat'; // toggle off to default
+  } else {
+    selectedMode.value = mode;
+  }
   vscode?.postMessage({
     type: 'mode-action',
     action: 'switch-mode',
-    mode: newMode,
+    mode: selectedMode.value,
     payload: { timestamp: Date.now() },
   });
-
-  // TODO: Add UI feedback here if needed
-};
+}
 function applySuggestion(id: string) {
   vscode?.postMessage({
     type: 'suggestion-apply',
@@ -347,6 +380,7 @@ const onMessage = (ev: MessageEvent) => {
         messages.value[idx] = {
           ...messages.value[idx],
           text: incoming.text || messages.value[idx].text,
+          role: incoming.role ?? messages.value[idx].role,
           mode: incoming.mode ?? messages.value[idx].mode,
           suggestionId: incoming.suggestionId ?? messages.value[idx].suggestionId,
         };
@@ -464,20 +498,22 @@ function formatText(m: ChatMessage): string {
     </div>
     <div class="chat-composer">
       <div class="toolbar-row">
-        <button class="clear-btn" @click="clearChat">Clear Chat</button>
-        <button class="review-btn" @click="manualReview" :disabled="reviewing" :class="{reviewing}">
-          <span v-if="!reviewing">Review Code</span>
-          <span v-else>Reviewing...</span>
-        </button>
-        <div class="settings-wrapper">
-          <button class="settings-btn" @click="showSettings = !showSettings" aria-label="Settings">⚙</button>
-          <div v-if="showSettings" class="settings-panel">
-            <div class="setting-item">
-              <label>
-                <span>pre-commit</span>
-                <div class="toggle" :class="{on: preCommitEnabled}" @click="preCommitEnabled = !preCommitEnabled"></div>
-              </label>
-            </div>
+        <div class="toolbar-left">
+          <button class="clear-btn" @click="clearChat">Clear Chat</button>
+        </div>
+        <div class="toolbar-center">
+          <button class="review-btn" @click="manualReview" :disabled="reviewing" :class="{reviewing}">
+            <span v-if="!reviewing">Review Code</span>
+            <span v-else>Reviewing...</span>
+          </button>
+        </div>
+        <div class="toolbar-right">
+          <div class="precommit-toggle-group" title="Enable or disable automatic code review before each commit. If enabled, your code will be reviewed for issues before every Git commit.">
+            <span class="precommit-label-compact">Pre-commit</span>
+            <button class="precommit-toggle-compact" :class="{on: preCommitEnabled}" @click="preCommitEnabled = !preCommitEnabled">
+              <span class="toggle-indicator" v-if="preCommitEnabled">✔</span>
+              <span class="toggle-indicator" v-else>✖</span>
+            </button>
           </div>
         </div>
       </div>
@@ -488,21 +524,29 @@ function formatText(m: ChatMessage): string {
             {{ m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
           </option>
         </select>
-        <button @click="refreshModels" class="refresh-btn" :disabled="modelsLoading" title="Refresh models">🔄</button>
+        <button @click="refreshModels" class="refresh-btn" :disabled="modelsLoading" title="Refresh models">↻</button>
         <span v-if="modelsSource" :class="['source-badge', modelsSource]">{{ modelsSource }}</span>
       </div>
       <div class="composer-wrapper">
         <div class="composer-input-row">
-          <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown" :placeholder="selectedMode === 'get-suggestions' ? 'Optional: add instructions for the suggestion (Enter to send)' : 'Type your message... (Enter to send)'" rows="1" class="composer-textarea"></textarea>
+          <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown"
+            :placeholder="
+              selectedMode === 'get-suggestions' ? 'Instructions for the suggestion (optional)'
+              : selectedMode === 'code-summary' ? 'Question about the selected code (optional)'
+              : 'Type a message…'
+            "
+            rows="2" class="composer-textarea"></textarea>
         </div>
         <div class="composer-controls-row">
-          <div class="mode-select">
-            <button class="mode-btn" @click="showModeMenu = !showModeMenu">{{ selectedMode }}</button>
-            <div v-if="showModeMenu" class="mode-menu">
-              <div v-for="m in modes" :key="m" class="mode-item" :class="{active: selectedMode===m}" @click="onModeSelect(m)">{{ m }}</div>
-            </div>
+          <div class="mode-switch-group" role="group" aria-label="Mode switch">
+            <button class="mode-switch" :class="{active: selectedMode==='get-suggestions'}" @click="setMode('get-suggestions')" title="Get Suggestions: Improve selected code">Get Suggestions</button>
+            <button class="mode-switch" :class="{active: selectedMode==='code-summary'}" @click="setMode('code-summary')" title="Code Summary: Summarize selected code">Code Summary</button>
           </div>
-          <button class="send-btn" @click="sendChat" aria-label="Send message">↵</button>
+          <button class="send-btn" @click="sendChat" aria-label="Send message" title="Send">
+            <svg width="16" height="16" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block; margin-left:2px;">
+              <path d="M3.5 18.5L18.5 11L3.5 3.5V9.5L14.5 11L3.5 12.5V18.5Z" fill="none" stroke="var(--vscode-icon-foreground, var(--vscode-editor-foreground))" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
       </div>
       <div class="composer-hint">Enter to send • Shift+Enter for newline</div>
@@ -515,10 +559,13 @@ function formatText(m: ChatMessage): string {
  .chat-window { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:10px 10px; display:flex; flex-direction:column; gap:10px; min-height:0; box-sizing:border-box }
 
 .model-selector-row { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--vscode-panel-border); }
+.model-dropdown { flex:1; min-width:0; }
+.source-badge { margin-left:8px; }
+.refresh-btn { margin-left:8px; }
 .model-dropdown { flex:1; padding:6px 10px; border:1px solid var(--vscode-input-border); background:var(--vscode-input-background); color:var(--vscode-input-foreground); border-radius:4px; font-size:12px; cursor:pointer; }
 .model-dropdown:disabled { opacity:0.6; cursor:not-allowed; }
-.refresh-btn { padding:4px 8px; border:1px solid var(--vscode-button-border); background:var(--vscode-button-background); color:var(--vscode-button-foreground); border-radius:4px; cursor:pointer; font-size:12px; }
-.refresh-btn:hover:not(:disabled) { background:var(--vscode-button-hoverBackground); }
+.refresh-btn { width:28px; height:28px; border-radius:50%; background:transparent; color:var(--vscode-foreground); border:1px solid var(--vscode-panel-border); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:15px; transition:background 0.15s; }
+.refresh-btn:hover:not(:disabled) { background:var(--vscode-list-hoverBackground); }
 .refresh-btn:disabled { opacity:0.6; cursor:not-allowed; }
 .source-badge { padding:4px 8px; border-radius:4px; font-size:11px; font-weight:500; }
 .source-badge.ollama { background:#4CAF50; color:white; }
@@ -549,7 +596,10 @@ function formatText(m: ChatMessage): string {
 .text :deep(ul), .text :deep(ol) { padding-left: 20px; }
 
 .chat-composer { flex:0 0 auto; display:flex; flex-direction:column; gap:6px; padding:8px 0; border-top:1px solid rgba(255,255,255,0.04); background:var(--vscode-editor-background); }
-.toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; position:relative; }
+.toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; position:relative; width:100%; }
+.toolbar-left { flex:1; display:flex; justify-content:flex-start; }
+.toolbar-center { flex:1; display:flex; justify-content:center; }
+.toolbar-right { flex:1; display:flex; justify-content:flex-end; }
 .clear-btn { background:rgba(255,255,255,0.07); color:var(--vscode-editor-foreground); border:1px solid rgba(255,255,255,0.18); padding:4px 10px; border-radius:8px; font-size:12px; cursor:pointer; }
 .clear-btn:hover { background:rgba(255,255,255,0.12); }
 .review-btn { background:linear-gradient(135deg, rgba(100,200,255,0.25), rgba(100,200,255,0.15)); color:var(--vscode-editor-foreground); border:1px solid rgba(100,200,255,0.45); padding:4px 12px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:500; transition:.2s; }
@@ -557,27 +607,44 @@ function formatText(m: ChatMessage): string {
 .review-btn:disabled { opacity:0.6; cursor:not-allowed; }
 .review-btn.reviewing { animation:pulse 1.5s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { opacity:1; } 50% { opacity:0.6; } }
-.settings-wrapper { position:relative; }
-.settings-btn { width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg, rgba(120,255,180,0.25), rgba(120,255,180,0.10)); border:1px solid rgba(120,255,180,0.55); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:16px; color:var(--vscode-editor-foreground); }
-.settings-btn:hover { filter:brightness(1.1); }
-.settings-panel { position:absolute; top:38px; right:0; background:var(--vscode-editor-background); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; min-width:140px; box-shadow:0 4px 14px rgba(0,0,0,0.35); }
-.setting-item label { display:flex; align-items:center; justify-content:space-between; width:100%; font-size:12px; gap:10px; }
-.toggle { width:34px; height:18px; background:rgba(255,255,255,0.15); border-radius:20px; position:relative; cursor:pointer; transition:.18s; }
-.toggle:before { content:''; position:absolute; top:2px; left:2px; width:14px; height:14px; background:#fff; border-radius:50%; transition:.18s; }
-.toggle.on { background:linear-gradient(135deg, rgba(100,255,160,0.60), rgba(60,200,140,0.50)); }
-.toggle.on:before { transform:translateX(16px); }
+.precommit-toggle-group { display:flex; align-items:center; gap:4px; }
+.precommit-toggle-compact { width:22px; height:22px; border-radius:50%; border:1.5px solid var(--vscode-panel-border); background:var(--vscode-editor-background); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background 0.15s, border 0.15s; font-size:13px; padding:0; }
+.precommit-toggle-compact.on { background:linear-gradient(135deg, rgba(100,255,160,0.18), rgba(60,200,140,0.10)); border-color:rgba(100,255,160,0.45); }
+.toggle-indicator { font-size:13px; color:var(--vscode-editor-foreground); line-height:1; }
+.precommit-label-compact { color:var(--vscode-editor-foreground); font-size:12px; font-weight:500; margin-left:8px; }
 .composer-wrapper { display:flex; flex-direction:column; gap:8px; }
 .composer-input-row { display:block; }
 .composer-controls-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .composer-textarea { width:100%; padding:10px; border-radius:10px; border:1px solid rgba(0,0,0,0.12); background:var(--vscode-editor-background); color:var(--vscode-editor-foreground); resize:none; overflow:hidden; min-height:34px; max-height:200px; font-family:inherit; box-sizing:border-box; }
-.mode-select { position:relative; }
-.mode-btn { background:rgba(255,255,255,0.07); color:var(--vscode-editor-foreground); border:1px solid rgba(255,255,255,0.18); padding:8px 12px; border-radius:8px; font-size:12px; cursor:pointer; text-transform:capitalize; }
-.mode-btn:hover { background:rgba(255,255,255,0.12); }
-.mode-menu { position:absolute; bottom:44px; left:0; background:var(--vscode-editor-background); border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:6px 0; display:flex; flex-direction:column; gap:2px; min-width:150px; box-shadow:0 4px 12px rgba(0,0,0,0.30); }
-.mode-item { padding:6px 12px; font-size:12px; cursor:pointer; text-transform:capitalize; }
-.mode-item:hover { background:rgba(255,255,255,0.08); }
-.mode-item.active { background:linear-gradient(135deg, rgba(120,200,255,0.16), rgba(80,160,240,0.10)); font-weight:600; }
-.send-btn { width:44px; height:36px; border-radius:8px; background:var(--vscode-button-background); color:var(--vscode-button-foreground); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; font-weight:600 }
+.mode-switch-group { display:inline-flex; align-items:center; background:var(--vscode-input-background); border:1.5px solid var(--vscode-panel-border); border-radius:999px; overflow:hidden; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
+.mode-switch { background:transparent; color:var(--vscode-editor-foreground); border:none; padding:6px 18px; font-size:12px; cursor:pointer; font-weight:500; transition:background 0.13s, color 0.13s; outline:none; }
+.mode-switch.active { background:linear-gradient(135deg, rgba(120,200,255,0.18), rgba(80,160,240,0.10)); color:var(--vscode-input-foreground); font-weight:600; }
+.mode-switch:not(.active):hover { background:rgba(255,255,255,0.10); }
+.send-btn {
+  width:30px;
+  height:30px;
+  border-radius:50%;
+  background:var(--vscode-button-background);
+  color:var(--vscode-icon-foreground, var(--vscode-editor-foreground));
+  border:none;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:background 0.13s, color 0.13s;
+  box-shadow:0 1px 2px rgba(0,0,0,0.04);
+  font-size:13px;
+  margin-left:4px;
+  padding:0;
+}
+.send-btn:hover:not(:disabled) {
+  background:var(--vscode-button-hoverBackground);
+  color:var(--vscode-button-foreground);
+}
+.send-btn:disabled {
+  opacity:0.6;
+  cursor:not-allowed;
+}
 .composer-hint { color:var(--muted); font-size:11px; margin-left:4px }
 
 /* Fix Item Styles */
