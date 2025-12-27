@@ -10,8 +10,6 @@
 
   "categories": ["Programming Languages", "Other"],
 
-  "activationEvents": ["onView:codingAssistant.view"],
-
   "repository": {
     "type": "git",
     "url": "https://github.com/Balahari15/thiCodingAssistant.git"
