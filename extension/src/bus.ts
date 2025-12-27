@@ -208,7 +208,7 @@ async function getHookScriptFromBackend(rootPath: string): Promise<string> {
   const serverUrl = `${SERVER_BACKEND}/get-hook-script`;
   const localUrl = `${LOCAL_BACKEND}/get-hook-script`;
   const defaultMinimal = `#!/bin/sh\n${HOOK_HEADER}\n\n# Minimal fallback: respect repo config and allow commits when backend unreachable\nGIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)\n[ -z \"$GIT_ROOT\" ] && exit 0\nHOOK_ENABLED=$(git config --file \"$GIT_ROOT/.git/config\" --get cat.precommit-enabled 2>/dev/null)\n[ \"$HOOK_ENABLED\" != \"true\" ] && exit 0\necho \"[HOOK] Backend-provided script unavailable; allowing commit\" >&2\nexit 0\n`;
-  let hookResponse = null;
+  let hookResponse: any = null;
   try {
     const resp = await fetch(serverUrl);
     if (resp.ok) hookResponse = await resp.json();
@@ -220,9 +220,9 @@ async function getHookScriptFromBackend(rootPath: string): Promise<string> {
     } catch {}
   }
   // Only block commit if actionable issues are present
-  if (hookResponse && hookResponse.status === 'FAILED' && Array.isArray(hookResponse.issues) && hookResponse.issues.length > 0) {
+  if (hookResponse && hookResponse.status === 'FAILED' && Array.isArray(hookResponse.issues) && (hookResponse.issues as any[]).length > 0) {
     // Check if issues are just generic summaries or contain actionable suggestions/errors
-    const actionable = hookResponse.issues.some(issue => issue && typeof issue === 'string' && issue.trim() && !/^This code snippet|^Example Usage|^Security Considerations/.test(issue));
+    const actionable = (hookResponse.issues as any[]).some((issue: any) => issue && typeof issue === 'string' && issue.trim() && !/^This code snippet|^Example Usage|^Security Considerations/.test(issue));
     if (actionable) {
       // Post issues to CAT chat (visibleHistory)
       try {
