@@ -80,6 +80,10 @@ onMounted(async () => {
     vscode?.postMessage({
       type: 'fetch-models',
     });
+    // Request precommit status explicitly on mount to sync UI
+    vscode?.postMessage({
+      type: 'precommit-status-request'
+    });
   } catch (err) {
     console.error('Failed to request history:', err);
   }

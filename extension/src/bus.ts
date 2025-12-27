@@ -52,6 +52,11 @@ export function wireWebviewMessaging(webview: vscode.Webview, ctx: vscode.Extens
           webview.postMessage({ type: 'status', message: 'Backend error; extension degraded' } as ToWebview);
         }
         break;
+      case 'precommit-status-request':
+        // Respond with current precommit status from workspaceState
+        const enabled = ctx.workspaceState.get<boolean>('precommit.enabled');
+        webview.postMessage({ type: 'precommit-status', enabled: enabled === undefined ? true : enabled });
+        break;
     }
   }, undefined, ctx.subscriptions);
   return onMsg;
