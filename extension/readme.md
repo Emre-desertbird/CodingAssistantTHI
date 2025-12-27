@@ -40,6 +40,7 @@ Automatic code review before every commit. The extension integrates with git to 
 ## Requirements
 
 - Visual Studio Code 1.93.0 or higher
+- THI VPN connection required during use: https://www.thi.de/service/it-service/vpn/
 
 ## About
 

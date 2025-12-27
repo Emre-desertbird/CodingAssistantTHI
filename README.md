@@ -1,11 +1,13 @@
 # thiCodingAssistant
 
-AI-powered VS Code extension with pre-commit code review using Ollama and Groq.
+AI-powered coding assistant for Visual Studio Code that helps you write better code through intelligent chat, code review, and automated suggestions.
 
 ## 🚀 Quick Start
 
 **Full Stack**: `start-dev.bat` - Backend + Extension  
 **Extension Only**: `start-extension.bat` - Just the extension
+
+Prerequisite (when using THI infrastructure): Connect to the THI VPN if you want to use the deployed backend and models provided by THI. If you run your own backend and use a personal Groq API key, the VPN is not required. VPN info: https://www.thi.de/service/it-service/vpn/
 
 ### First-Time Setup
 
