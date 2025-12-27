@@ -2,7 +2,7 @@
   "name": "thi-coding-assistant",
   "displayName": "Coding Assistant THI",
   "description": "AI-powered coding assistant for THI projects.",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "publisher": "cat-team",
   "icon": "resources/icon.png",
   "engines": { "vscode": "^1.93.0" },
