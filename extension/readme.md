@@ -64,4 +64,4 @@ Automatic code review before every commit. The extension integrates with git to 
 
 Developed for students at Technische Hochschule Ingolstadt (THI) to enhance coding experience and learning.
 
-See [main README](../README.md) for complete setup instructions.
+See [main README](https://github.com/Balahari15/thiCodingAssistant/blob/base-working-branch/README.md) for complete setup instructions.
