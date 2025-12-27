@@ -50,8 +50,8 @@ thiCodingAssistant/
 - `styles.css` - UI styling
 
 **Resources**:
-- `extension/resources/` - Icons for Activity Bar (assistant-dark.svg, assistant-light.svg)
-- `extension/icon.png` - Extension marketplace icon
+- `extension/resources/assistantIcon.svg` - Sidebar icon with currentColor support
+- `extension/resources/icon.png` - Extension marketplace icon
 
 ## 💻 Commands
 
