@@ -101,7 +101,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       // Try server backend first with a short timeout
       try {
         const serverTimeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Timeout')), 1500)
+          setTimeout(() => reject(new Error('Timeout')), 5000)
         );
         await Promise.race([
           fetch(`${SERVER_BACKEND}/health`, { method: 'GET' }),
@@ -111,10 +111,10 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         backendStatus = 'server';
         return SERVER_BACKEND;
       } catch (e) {
-        // Server unavailable or timed out, try local
+        // Server unavailable or timed out. Try local-backend if it is running.
         try {
           const localTimeoutPromise = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Timeout')), 1500)
+            setTimeout(() => reject(new Error('Timeout')), 5000)
           );
           await Promise.race([
             fetch(`${LOCAL_BACKEND}/health`, { method: 'GET' }),
@@ -124,10 +124,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
           backendStatus = 'local';
           return LOCAL_BACKEND;
         } catch (e2) {
-          // Both failed, use local as default but mark as offline
-          resolvedBackendUrl = LOCAL_BACKEND;
+          resolvedBackendUrl = SERVER_BACKEND;
           backendStatus = 'offline';
-          return LOCAL_BACKEND;
+          return SERVER_BACKEND;
         }
       }
     };
