@@ -48,6 +48,7 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
   async resolveWebviewView(view: vscode.WebviewView) {
     const { webview } = view;
+    const activationTime = Date.now();
 
     webview.options = {
       enableScripts: true,
@@ -168,9 +169,18 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
       if (gitRoot) {
         const statusDir = path.join(gitRoot, '.git', 'thi-cat');
         const statusFile = path.join(statusDir, 'precommit.json');
-        // Initial forward if exists
-        forwardPrecommitStatusIfExists(statusFile, webview);
+        // If a very recent 'started' event exists, show it
         if (fs.existsSync(statusDir)) {
+          try {
+            const stat = fs.statSync(statusFile);
+            if (stat.isFile() && stat.mtimeMs >= activationTime - 10000) {
+              const raw = fs.readFileSync(statusFile, 'utf8');
+              const json = JSON.parse(raw);
+              if (json && json.event === 'started') {
+                forwardPrecommitStatusIfExists(statusFile, webview);
+              }
+            }
+          } catch {}
           const watcher = fs.watch(statusDir, { persistent: false }, (event, filename) => {
             if (!filename) return;
             if (filename.toString().toLowerCase() !== 'precommit.json') return;
