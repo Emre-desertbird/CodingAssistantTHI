@@ -2,13 +2,15 @@
   "name": "thi-coding-assistant",
   "displayName": "Coding Assistant THI",
   "description": "AI-powered coding assistant for THI projects.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "publisher": "cat-team",
   "icon": "resources/icon.png",
   "engines": { "vscode": "^1.93.0" },
   "main": "./dist/extension.js",
 
   "categories": ["Programming Languages", "Other"],
+
+  "activationEvents": ["onView:codingAssistant.view"],
 
   "repository": {
     "type": "git",
