@@ -600,7 +600,7 @@ function formatText(m: ChatMessage): string {
 .text :deep(ul), .text :deep(ol) { padding-left: 20px; }
 
 .chat-composer { flex:0 0 auto; display:flex; flex-direction:column; gap:6px; padding:8px 0; border-top:1px solid rgba(255,255,255,0.04); background:var(--vscode-editor-background); }
-.toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; position:relative; width:100%; }
+.toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:3px; position:relative; width:100%; }
 .toolbar-left { flex:1; display:flex; justify-content:flex-start; }
 .toolbar-center { flex:1; display:flex; justify-content:center; }
 .toolbar-right { flex:1; display:flex; justify-content:flex-end; }
