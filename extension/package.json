@@ -1,10 +1,16 @@
 {
   "name": "thi-coding-assistant",
-  "displayName": "THI Coding Assistant",
-  "version": "0.1.0",
+  "displayName": "Coding Assistant THI",
+  "description": "AI-powered coding assistant for THI projects.",
+  "version": "0.1.3",
   "publisher": "cat-team",
   "engines": { "vscode": "^1.93.0" },
   "main": "./dist/extension.js",
+
+  "icon": "resources/icon.png",
+  "categories": ["Programming Languages", "Other"],
+
+  "activationEvents": ["onView:codingAssistant.view"],
 
   "repository": {
     "type": "git",
@@ -21,7 +27,7 @@
         {
           "id": "thi-coding-assistant",
           "title": "CAT",
-          "icon": "resources/assistant-dark.png"
+          "icon": "resources/icon.png"
         }
       ]
     },
@@ -30,7 +36,8 @@
         {
           "id": "codingAssistant.view",
           "name": "Coding Assistant THI",
-          "icon": "resources/assistant-dark.png"
+          "type": "webview",
+          "icon": "resources/icon.png"
         }
       ]
     }
@@ -46,7 +53,7 @@
     "watch-ext": "tsc -p . -w",
     "watch-web": "cd webview && npm run dev",
 
-    "package": "vsce package"
+    "package": "vsce package --no-dependencies --githubBranch publication-branch"
   },
 
   "devDependencies": {
@@ -57,4 +64,3 @@
     "vsce": "^2.15.0"
   }
 }
-

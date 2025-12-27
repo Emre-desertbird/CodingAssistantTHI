@@ -1,32 +1,34 @@
-# Extension Structure
+# THI Coding Assistant
 
-## Core Components
+AI-powered coding assistant for THI projects — chat with your backend models, get code suggestions, and generate clear summaries directly inside VS Code.
 
-### Extension Core (`src/`)
+## What it does
 
-- **`extension.ts`** - Entry point, registers webview provider and commands
-- **`bus.ts`** - Message bus between extension and webview, pre-commit hook management
-- **`view.ts`** - Webview provider that loads the Vue UI, manages webview lifecycle
-- **`config.ts`** - Centralized backend URLs (server + local)
+THI Coding Assistant adds a dedicated **CAT** view in the Activity Bar. From there you can:
 
-### Webview UI (`webview/src/`)
+- **Chat** with an AI backend in a side panel
+- **Get Suggestions** for selected code (improvements, refactors, best practices)
+- **Generate Code Summary** for selected code (high-level explanation + key logic)
+- **Manual Review** of the active file (actionable feedback / potential fixes)
+- **Pre-commit Hook Toggle** (enable/disable a managed hook from the extension)
+- **Backend Auto-Discovery** (prefers server backend, falls back to local)
 
-- **`ChatPanel.vue`** - Main chat and mode selection UI (chat, suggestions, code-summary)
-- **`main.ts`** - Webview entry point, renders ChatPanel
-- **`styles.css`** - UI styling
+## Quick Start
 
-### Resources
+1. Install the extension.
+2. Open the **CAT** icon in the Activity Bar.
+3. Make sure your backend is reachable:
+   - Server backend (preferred)
+   - Local backend (fallback)
 
-- `resources/` - Icons for Activity Bar (assistant-dark.svg)
+> If the backend is not reachable, the extension UI may still load, but actions that require model calls will fail.
 
-## Features
+## Configuration
 
-- **Chat Mode** - Conversation with AI backend
-- **Suggestions** - Code improvement suggestions for selected text
-- **Code Summary** - Summary of selected code
-- **Manual Review** - Review active file with inline fixes
-- **Pre-commit Hook** - Toggle managed git hook in settings
-- **Model Auto-Discovery** - Prefers server backend, falls back to local
+Backend URLs are defined in **`src/config.ts`**:
+
+- `SERVER_BACKEND` — production / remote backend
+- `LOCAL_BACKEND` — local development backend
 
 ## Development
 
@@ -37,18 +39,6 @@ From the repository root:
 cd extension
 npm run build
 
-# Launch extension in debug window
+# Launch extension in a debug window
 code --extensionDevelopmentPath=$(pwd)
 
-# Or from root
-npm run extension:compile
-npm run extension:watch  # For live recompilation
-```
-
-## Configuration
-
-**Backend URLs**: `src/config.ts`
-- `SERVER_BACKEND` - Production backend
-- `LOCAL_BACKEND` - Local development backend
-
-See [main README](../README.md) for complete setup instructions.
