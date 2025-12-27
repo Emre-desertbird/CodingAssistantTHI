@@ -242,33 +242,3 @@ fi
   }
   return `#!/bin/sh\n${guard}${script}`;
 }
-
-function addActivationGuard(script: string, markerPath: string): string {
-  const guard = `MARKER="${markerPath.replace(/"/g, '\\"')}"
-if [ ! -f "$MARKER" ]; then
-  echo "[HOOK] thiCodingAssistant inactive; skipping" >&2
-  exit 0
-fi
-`;
-  if (script.startsWith('#!')) {
-    const nl = script.indexOf('\n');
-    if (nl === -1) return `${script}\n${guard}`;
-    return `${script.slice(0, nl + 1)}${guard}${script.slice(nl + 1)}`;
-  }
-  return `#!/bin/sh\n${guard}${script}`;
-}
-
-function addActivationGuard(script: string, markerPath: string): string {
-  const guard = `MARKER="${markerPath.replace(/"/g, '\\"')}"
-if [ ! -f "$MARKER" ]; then
-  echo "[HOOK] thiCodingAssistant inactive; skipping" >&2
-  exit 0
-fi
-`;
-  if (script.startsWith('#!')) {
-    const nl = script.indexOf('\n');
-    if (nl === -1) return `${script}\n${guard}`;
-    return `${script.slice(0, nl + 1)}${guard}${script.slice(nl + 1)}`;
-  }
-  return `#!/bin/sh\n${guard}${script}`;
-}

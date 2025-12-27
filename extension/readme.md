@@ -39,7 +39,6 @@ Generate clear, concise summaries of selected code blocks or entire files to qui
 ### Manual Code Review
 Review your active file with AI assistance and receive inline fix suggestions.
 
-<<<<<<< HEAD
 ### Pre-commit Hook Integration
 Automatic code review before every commit. The extension integrates with git to help maintain code quality.
 
@@ -73,8 +72,3 @@ Developed for students at Technische Hochschule Ingolstadt (THI) to enhance codi
 - `LOCAL_BACKEND` - Local development backend
 
 See [main README](../README.md) for complete setup instructions.
-=======
-# Launch extension in a debug window
-code --extensionDevelopmentPath=$(pwd)
-
->>>>>>> 43debd1 (final package.json and icon changed)
