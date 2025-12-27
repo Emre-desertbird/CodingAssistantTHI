@@ -13,22 +13,14 @@ THI Coding Assistant adds a dedicated **CAT** view in the Activity Bar. From the
 - **Pre-commit Hook Toggle** (enable/disable a managed hook from the extension)
 - **Backend Auto-Discovery** (prefers server backend, falls back to local)
 
+
 ## Quick Start
 
 1. Install the extension.
 2. Open the **CAT** icon in the Activity Bar.
-3. Make sure your backend is reachable:
-   - Server backend (preferred)
-   - Local backend (fallback)
+3. Make sure the serverside backend is reachable (usually VPN connection is required).
 
-> If the backend is not reachable, the extension UI may still load, but actions that require model calls will fail.
-
-## Configuration
-
-Backend URLs are defined in **`src/config.ts`**:
-
-- `SERVER_BACKEND` — production / remote backend
-- `LOCAL_BACKEND` — local development backend
+> The extension UI may still load if the serverside backend is not reachable, but actions requiring model calls will fail.
 
 ### Code Improvement Suggestions
 Select any code snippet to receive AI-powered improvement suggestions, optimization tips, and best practice recommendations.
@@ -42,11 +34,13 @@ Review your active file with AI assistance and receive inline fix suggestions.
 ### Pre-commit Hook Integration
 Automatic code review before every commit. The extension integrates with git to help maintain code quality.
 
+
 ## Getting Started
 
 1. Install the extension
 2. Open the "CAT" icon in the Activity Bar (sidebar)
-3. Start chatting or select code to get suggestions
+3. Ensure the serverside backend is reachable
+4. Start chatting or select code to get suggestions
 
 ## Usage
 
@@ -65,10 +59,9 @@ Automatic code review before every commit. The extension integrates with git to 
 - Visual Studio Code 1.93.0 or higher
 - THI VPN connection required during use: https://www.thi.de/service/it-service/vpn/
 
+
 ## About
 
 Developed for students at Technische Hochschule Ingolstadt (THI) to enhance coding experience and learning.
-- `SERVER_BACKEND` - Production backend
-- `LOCAL_BACKEND` - Local development backend
 
 See [main README](../README.md) for complete setup instructions.
