@@ -1,7 +1,7 @@
 {
   "name": "thi-coding-assistant",
-  "version": "1.0.0",
-  "description": "AI-powered VS Code extension with pre-commit code review",
+  "version": "0.9.0",
+  "description": "AI-powered VS Code extension",
   "scripts": {
     "install:all": "npm install && cd extension && npm install && cd ..",
     "backend": "cd backend && venv\\Scripts\\python.exe app.py",

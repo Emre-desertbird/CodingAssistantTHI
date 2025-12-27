@@ -1,9 +1,16 @@
 {
   "name": "thi-coding-assistant",
+<<<<<<< HEAD
   "displayName": "Coding Assistant THI",
   "description": "AI-powered coding assistant for THI projects.",
   "version": "0.1.3",
+=======
+  "displayName": "THI Coding Assistant",
+  "description": "AI-powered coding assistant for THI students",
+  "version": "0.9.0",
+>>>>>>> 965e0863dc09716747311842f6247acd8b0db3fa
   "publisher": "cat-team",
+  "icon": "icon.png",
   "engines": { "vscode": "^1.93.0" },
   "main": "./dist/extension.js",
 

@@ -1,11 +1,13 @@
 # thiCodingAssistant
 
-AI-powered VS Code extension with pre-commit code review using Ollama and Groq.
+AI-powered coding assistant for Visual Studio Code that helps you write better code through intelligent chat, code review, and automated suggestions.
 
 ## 🚀 Quick Start
 
 **Full Stack**: `start-dev.bat` - Backend + Extension  
 **Extension Only**: `start-extension.bat` - Just the extension
+
+Prerequisite (when using THI infrastructure): Connect to the THI VPN if you want to use the deployed backend and models provided by THI. If you run your own backend and use a personal Groq API key, the VPN is not required. VPN info: https://www.thi.de/service/it-service/vpn/
 
 ### First-Time Setup
 
@@ -19,7 +21,7 @@ npm run install:all
 #   GROQ_API_KEY=your_api_key_here
 
 # 3. Start
-start-dev.bat
+.\start-dev.bat
 ```
 
 **Get API Key**: Free at [console.groq.com](https://console.groq.com/)
@@ -34,6 +36,23 @@ thiCodingAssistant/
 └── extension/          # VS Code extension
 ```
 
+### Extension Structure
+
+**Core Components** (`extension/src/`):
+- `extension.ts` - Entry point, registers webview provider and commands
+- `bus.ts` - Message bus between extension and webview, pre-commit hook management
+- `view.ts` - Webview provider that loads the Vue UI, manages webview lifecycle
+- `config.ts` - Centralized backend URLs (server + local)
+
+**Webview UI** (`extension/webview/src/`):
+- `ChatPanel.vue` - Main chat and mode selection UI (chat, suggestions, code-summary)
+- `main.ts` - Webview entry point, renders ChatPanel
+- `styles.css` - UI styling
+
+**Resources**:
+- `extension/resources/` - Icons for Activity Bar (assistant-dark.svg, assistant-light.svg)
+- `extension/icon.png` - Extension marketplace icon
+
 ## 💻 Commands
 
 ```bash
@@ -47,14 +66,18 @@ npm run extension:compile  # Build extension
 
 ## ⚙️ Configuration
 
-**Groq API Key** (required for code review fallback):
+**Local Development**:
 
-Create `backend/password.env`:
+The backend uses Ollama for local AI model inference. For development without Ollama, you can use Groq as a fallback.
+
+Create `backend/password.env` (optional, for Groq fallback):
 ```env
 GROQ_API_KEY=your_api_key_here
 ```
 
 **Backend URLs**: `extension/src/config.ts`
+- `SERVER_BACKEND` - Production backend
+- `LOCAL_BACKEND` - Local development backend (http://localhost:3000)
 
 ## 🔧 Troubleshooting
 
