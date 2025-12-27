@@ -34,6 +34,23 @@ thiCodingAssistant/
 └── extension/          # VS Code extension
 ```
 
+### Extension Structure
+
+**Core Components** (`extension/src/`):
+- `extension.ts` - Entry point, registers webview provider and commands
+- `bus.ts` - Message bus between extension and webview, pre-commit hook management
+- `view.ts` - Webview provider that loads the Vue UI, manages webview lifecycle
+- `config.ts` - Centralized backend URLs (server + local)
+
+**Webview UI** (`extension/webview/src/`):
+- `ChatPanel.vue` - Main chat and mode selection UI (chat, suggestions, code-summary)
+- `main.ts` - Webview entry point, renders ChatPanel
+- `styles.css` - UI styling
+
+**Resources**:
+- `extension/resources/` - Icons for Activity Bar (assistant-dark.svg, assistant-light.svg)
+- `extension/icon.png` - Extension marketplace icon
+
 ## 💻 Commands
 
 ```bash
@@ -47,14 +64,18 @@ npm run extension:compile  # Build extension
 
 ## ⚙️ Configuration
 
-**Groq API Key** (required for code review fallback):
+**Local Development**:
 
-Create `backend/password.env`:
+The backend uses Ollama for local AI model inference. For development without Ollama, you can use Groq as a fallback.
+
+Create `backend/password.env` (optional, for Groq fallback):
 ```env
 GROQ_API_KEY=your_api_key_here
 ```
 
 **Backend URLs**: `extension/src/config.ts`
+- `SERVER_BACKEND` - Production backend
+- `LOCAL_BACKEND` - Local development backend (http://localhost:3000)
 
 ## 🔧 Troubleshooting
 

@@ -1,53 +1,49 @@
-# Extension Structure
+# THI Coding Assistant
 
-## Core Components
-
-### Extension Core (`src/`)
-
-- **`extension.ts`** - Entry point, registers webview provider and commands
-- **`bus.ts`** - Message bus between extension and webview, pre-commit hook management
-- **`view.ts`** - Webview provider that loads the Vue UI, manages webview lifecycle
-- **`config.ts`** - Centralized backend URLs (server + local)
-
-### Webview UI (`webview/src/`)
-
-- **`ChatPanel.vue`** - Main chat and mode selection UI (chat, suggestions, code-summary)
-- **`main.ts`** - Webview entry point, renders ChatPanel
-- **`styles.css`** - UI styling
-
-### Resources
-
-- `resources/` - Icons for Activity Bar (assistant-dark.svg)
+AI-powered coding assistant for Visual Studio Code that helps you write better code through intelligent chat, code review, and automated suggestions.
 
 ## Features
 
-- **Chat Mode** - Conversation with AI backend
-- **Suggestions** - Code improvement suggestions for selected text
-- **Code Summary** - Summary of selected code
-- **Manual Review** - Review active file with inline fixes
-- **Pre-commit Hook** - Toggle managed git hook in settings
-- **Model Auto-Discovery** - Prefers server backend, falls back to local
+### Intelligent Chat Assistant
+Ask coding questions, get explanations, and receive help with debugging directly in your editor.
 
-## Development
+### Code Improvement Suggestions
+Select any code snippet to receive AI-powered improvement suggestions, optimization tips, and best practice recommendations.
 
-From the repository root:
+### Code Summarization
+Generate clear, concise summaries of selected code blocks or entire files to quickly understand complex code.
 
-```bash
-# Build webview + compile extension
-cd extension
-npm run build
+### Manual Code Review
+Review your active file with AI assistance and receive inline fix suggestions.
 
-# Launch extension in debug window
-code --extensionDevelopmentPath=$(pwd)
+### Pre-commit Hook Integration
+Automatic code review before every commit. The extension integrates with git to help maintain code quality.
 
-# Or from root
-npm run extension:compile
-npm run extension:watch  # For live recompilation
-```
+## Getting Started
 
-## Configuration
+1. Install the extension
+2. Open the "CAT" icon in the Activity Bar (sidebar)
+3. Start chatting or select code to get suggestions
 
-**Backend URLs**: `src/config.ts`
+## Usage
+
+**Chat Mode**: Type your questions in the chat panel and receive instant AI responses.
+
+**Code Suggestions**: Select code in your editor, click "Get Suggestions" in the assistant panel, and review the improvements.
+
+**Code Summary**: Select code you want to understand and click "Summarize Code" to get a clear explanation.
+
+**Manual Review**: Open a file you want to review, click "Review Current File", and see inline suggestions.
+
+**Pre-commit Review**: Enable in VS Code settings under "THI Coding Assistant" to automatically review code before commits.
+
+## Requirements
+
+- Visual Studio Code 1.93.0 or higher
+
+## About
+
+Developed for students at Technische Hochschule Ingolstadt (THI) to enhance coding experience and learning.
 - `SERVER_BACKEND` - Production backend
 - `LOCAL_BACKEND` - Local development backend
 
