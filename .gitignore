@@ -77,3 +77,8 @@ extension/media/rightview.html
 # Python virtual environments (ignore in all folders)
 venv/
 .venv/
+
+# Allow sharing portable debug configs
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
