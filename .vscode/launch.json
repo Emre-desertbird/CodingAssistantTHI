@@ -14,19 +14,19 @@
       "preLaunchTask": "npm: build (extension)"
     },
     {
-      "name": "Python: Backend (app.py)",
+      "name": "Python: Backend (check + app)",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}/backend/app.py",
+      "program": "${workspaceFolder}/backend/check_api_key.py",
       "cwd": "${workspaceFolder}/backend",
-      "console": "integratedTerminal",
+      "console": "externalTerminal",
       "justMyCode": true
     }
   ],
   "compounds": [
     {
       "name": "Dev: Extension + Backend",
-      "configurations": ["Run Extension", "Python: Backend (app.py)"]
+      "configurations": ["Run Extension", "Python: Backend (check + app)"]
     }
   ]
 }
