@@ -8,8 +8,11 @@ def get_hook_script():
     """Return the managed pre-commit hook script. Frontend installs this.
     Script respects repo config and calls backend /code-review.
     """
-    server_backend = os.getenv('SERVER_BACKEND', 'http://10.10.240.8:30015/code-review')
-    local_backend = os.getenv('LOCAL_BACKEND', 'http://127.0.0.1:3000/code-review')
+    # Get port from environment variables
+    port = os.getenv("PORT", os.getenv("BACKEND_PORT", "3000"))
+    server_backend_port = os.getenv('SERVER_BACKEND_PORT', '30016')
+    server_backend = os.getenv('SERVER_BACKEND', f'http://10.10.240.8:{server_backend_port}/code-review')
+    local_backend = os.getenv('LOCAL_BACKEND', f'http://127.0.0.1:{port}/code-review')
     
     # Use regular string to avoid f-string escaping nightmares with shell commands
     script = """#!/bin/sh

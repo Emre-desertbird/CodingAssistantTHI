@@ -5,6 +5,15 @@ echo Starting thiCodingAssistant
 echo ===================================
 echo.
 
+REM Load configuration from config.env if it exists
+if exist "%~dp0config.env" (
+	echo Loading configuration from config.env...
+	for /f "usebackq tokens=1,* delims==" %%a in ("%~dp0config.env") do (
+		set "line=%%a"
+		if not "!line:~0,1!"=="#" if not "%%a"=="" set "%%a=%%b"
+	)
+)
+
 echo [0/2] Preparing environment (Node + Python)...
 REM Install Node deps (root + extension) and build extension assets
 pushd %~dp0
@@ -34,6 +43,9 @@ if not exist "%~dp0backend\venv\Scripts\python.exe" (
 	popd
 )
 
+REM Set default port if not already set
+if not defined PORT set PORT=3000
+
 echo [1/2] Starting Backend Server...
 start "Backend Server" cmd /k "cd /d %~dp0backend && venv\Scripts\python.exe check_api_key.py && venv\Scripts\python.exe app.py"
 
@@ -49,7 +61,7 @@ code --extensionDevelopmentPath=%~dp0extension "%~dp0"
 echo.
 echo ===================================
 echo Development environment started!
-echo   - Backend: http://127.0.0.1:3000
+echo   - Backend: http://127.0.0.1:%PORT%
 echo   - Extension: Running in new VS Code window
 echo ===================================
 echo.
