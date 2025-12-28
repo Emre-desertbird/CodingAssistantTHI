@@ -15,9 +15,12 @@ export type FromWebview =
   | { type: 'run' }
   | { type: 'test' }
   | { type: 'suggestion-action'; action: 'view' | 'accept' | 'reject'; suggestion: Suggestion }
-  | { type: 'toggle-precommit'; enabled: boolean };
+  | { type: 'toggle-precommit'; enabled: boolean }
+  | { type: 'precommit-status-request' };
 
-export type ToWebview = { type: 'status'; message: string };
+export type ToWebview =
+  | { type: 'status'; message: string }
+  | { type: 'precommit-status'; enabled: boolean };
 
 export function wireWebviewMessaging(webview: vscode.Webview, ctx: vscode.ExtensionContext) {
   const onMsg = webview.onDidReceiveMessage(async (msg: FromWebview) => {
