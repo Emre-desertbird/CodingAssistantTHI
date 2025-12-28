@@ -52,6 +52,7 @@ thiCodingAssistant/
 **Resources**:
 - `extension/resources/assistantIcon.svg` - Sidebar icon with currentColor support
 - `extension/resources/icon.png` - Extension marketplace icon
+- Dummy demo repository (for testing Code Summary / Suggestions / Pre-commit):https://github.com/gollrokh/CAT-Dummy-Repository.git
 
 ## 💻 Commands
 
