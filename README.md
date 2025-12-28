@@ -32,7 +32,7 @@ npm run install:all
 thiCodingAssistant/
 ├── start-dev.bat       # Full stack launcher
 ├── start-extension.bat # Extension only
-├── backend/            # Flask server (port 3000)
+├── backend/            # Flask server (configurable port, default: 3000)
 └── extension/          # VS Code extension
 ```
 
@@ -67,18 +67,26 @@ npm run extension:compile  # Build extension
 
 ## ⚙️ Configuration
 
-**Local Development**:
+**API Keys** (required for Groq fallback):
 
-The backend uses Ollama for local AI model inference. For development without Ollama, you can use Groq as a fallback.
-
-Create `backend/password.env` (optional, for Groq fallback):
+Create `backend/password.env`:
 ```env
 GROQ_API_KEY=your_api_key_here
 ```
 
-**Backend URLs**: `extension/src/config.ts`
-- `SERVER_BACKEND` - Production backend
-- `LOCAL_BACKEND` - Local development backend (http://localhost:3000)
+**Port Configuration** (optional):
+
+Copy `config.env.template` to `config.env` and customize:
+```env
+PORT=3000                    # Backend server port
+SERVER_BACKEND_PORT=30016    # Server backend NodePort
+```
+
+The startup scripts automatically load `config.env` if it exists.
+
+**Backend URLs**: Configured in `extension/src/config.ts`
+- `SERVER_BACKEND` - Production backend (defaults to http://10.10.240.8:30016)
+- `LOCAL_BACKEND` - Local development backend (defaults to http://127.0.0.1:3000)
 
 ## 🔧 Troubleshooting
 
@@ -86,7 +94,7 @@ GROQ_API_KEY=your_api_key_here
 |-------|-----|
 | Backend fails | `cd backend && .\venv\Scripts\pip install -r requirements.txt` |
 | Extension not loading | `npm run extension:compile` |
-| Port conflict | Change port in `backend/app.py` |
+| Port conflict | Copy `config.env.template` to `config.env` and set `PORT=8080` |
 
 ## 📖 Usage
 
