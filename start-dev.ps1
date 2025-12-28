@@ -40,7 +40,7 @@ Start-Sleep -Seconds 3
 
 # Start extension development host
 Write-Host "`n[2/2] Starting VS Code Extension Host..." -ForegroundColor Yellow
-code --disable-extensions --extensionDevelopmentPath="$PSScriptRoot\extension" "$PSScriptRoot"
+code --extensionDevelopmentPath="$PSScriptRoot\extension" "$PSScriptRoot"
 
 Write-Host "`n✓ Development environment started!" -ForegroundColor Green
 Write-Host "  - Backend: http://127.0.0.1:3000" -ForegroundColor Gray
