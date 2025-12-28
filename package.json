@@ -20,7 +20,7 @@
   "dependencies": {
     "@vitejs/plugin-vue": "^6.0.3",
     "vite": "^5.4.0",
-    "glob": "^9.3.5"
+    "glob": "^13.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.4",

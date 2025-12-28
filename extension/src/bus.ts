@@ -15,7 +15,8 @@ export type FromWebview =
   | { type: 'run' }
   | { type: 'test' }
   | { type: 'suggestion-action'; action: 'view' | 'accept' | 'reject'; suggestion: Suggestion }
-  | { type: 'toggle-precommit'; enabled: boolean };
+  | { type: 'toggle-precommit'; enabled: boolean }
+  | { type: 'precommit-status-request' };
 
 export type ToWebview = { type: 'status'; message: string };
 
