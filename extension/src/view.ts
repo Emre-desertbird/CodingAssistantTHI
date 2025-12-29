@@ -13,6 +13,7 @@ type ChatMessage = {
   ts: number;
   mode?: string;
   suggestionId?: string;
+  triggeredByMessageId?: string;
 };
 
 // Session-scoped history: kept in-memory per VS Code session.
@@ -20,6 +21,18 @@ type ChatMessage = {
 // contextHistory is what we send to the backend for conversation continuity.
 const visibleHistory: ChatMessage[] = [];
 const contextHistory: ChatMessage[] = [];
+const sentPayloadByUserId = new Map<
+  string,
+  {
+    payload: any;
+    mode: string;
+    model: string;
+    isSuggestionMode: boolean;
+    isSummaryMode: boolean;
+    selectionRange?: vscode.Range;
+    documentUri?: string;
+  }
+>();
 
 // Deduplicate pre-commit status forwards when fs.watch fires multiple events
 let lastPrecommitStatusRaw = '';
@@ -28,6 +41,12 @@ const HISTORY_LIMIT = 50;
 const CONTEXT_LIMIT = 100;
 
 const recordVisible = (msg: ChatMessage) => {
+  if (msg.triggeredByMessageId) {
+    const idx = visibleHistory.findIndex(
+      (m) => m.role === 'assistant' && m.triggeredByMessageId === msg.triggeredByMessageId
+    );
+    if (idx !== -1) visibleHistory.splice(idx, 1);
+  }
   visibleHistory.push(msg);
   if (visibleHistory.length > HISTORY_LIMIT) {
     visibleHistory.splice(0, visibleHistory.length - HISTORY_LIMIT);
@@ -35,6 +54,12 @@ const recordVisible = (msg: ChatMessage) => {
 };
 
 const recordContext = (msg: ChatMessage) => {
+  if (msg.triggeredByMessageId) {
+    const idx = contextHistory.findIndex(
+      (m) => m.role === 'assistant' && m.triggeredByMessageId === msg.triggeredByMessageId
+    );
+    if (idx !== -1) contextHistory.splice(idx, 1);
+  }
   contextHistory.push(msg);
   if (contextHistory.length > CONTEXT_LIMIT) {
     contextHistory.splice(0, contextHistory.length - CONTEXT_LIMIT);
@@ -521,6 +546,107 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         return;
       }
 
+      if (msg.type === 'regenerate-request') {
+        const userId = msg.userMessageId as string | undefined;
+        if (!userId || !sentPayloadByUserId.has(userId)) {
+          webview.postMessage({
+            type: 'chat-receive',
+            message: {
+              id: `s-${Date.now()}`,
+              role: 'system',
+              text: 'Cannot regenerate: missing original request context.',
+              ts: Date.now(),
+            },
+          });
+          return;
+        }
+
+        const entry = sentPayloadByUserId.get(userId)!;
+        const url = `${await getBackendBaseUrl()}/chat`;
+
+        // Nudge the model to produce a different answer
+        const prevPayload = entry.payload || {};
+        const attempt = (prevPayload.retryCount ?? 0) + 1;
+        const regenPayload = {
+          ...prevPayload,
+          retryCount: attempt,
+        } as any;
+        if (typeof prevPayload.message === 'string') {
+          regenPayload.message = `${prevPayload.message}\n\n[Regenerate attempt #${attempt}: provide an alternative answer or approach; avoid repeating prior wording.]`;
+        }
+
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(regenPayload),
+          });
+
+          const data: any = await res.json().catch(() => ({}));
+          const replyText: string =
+            (typeof data?.response === 'string' && data.response) ||
+            (typeof data?.reply === 'string' && data.reply) ||
+            (typeof data?.text === 'string' && data.text) ||
+            (typeof data?.error === 'string' && data.error) ||
+            (await res.text().catch(() => '')) ||
+            `(No response from ${url})`;
+
+          let suggestionId: string | undefined;
+          if (entry.isSuggestionMode && entry.selectionRange && entry.documentUri && res.ok) {
+            suggestionId = `sg-${Date.now()}`;
+            const suggestedCode: string =
+              (typeof data?.suggestedCode === 'string' && data.suggestedCode) || replyText;
+
+            suggestionStore.set(suggestionId, {
+              documentUri: entry.documentUri,
+              lineNumber: entry.selectionRange.start.line,
+              replacement: stripMarkdownCodeBlocks(suggestedCode),
+              selectionRange: {
+                start: { line: entry.selectionRange.start.line, character: entry.selectionRange.start.character },
+                end: { line: entry.selectionRange.end.line, character: entry.selectionRange.end.character },
+              },
+            });
+          }
+
+          const assistantMsg: ChatMessage = {
+            id: `a-${Date.now()}`,
+            role: res.ok ? 'assistant' : 'system',
+            text: replyText,
+            ts: Date.now(),
+            mode: entry.mode,
+            suggestionId,
+            triggeredByMessageId: userId,
+          };
+
+          // Update cached payload so further regenerations build on the latest attempt
+          sentPayloadByUserId.set(userId, {
+            ...entry,
+            payload: regenPayload,
+          });
+
+          recordVisible(assistantMsg);
+          if (assistantMsg.role === 'assistant') {
+            recordContext(assistantMsg);
+          }
+
+          webview.postMessage({
+            type: entry.isSuggestionMode ? 'suggestion-receive' : 'chat-receive',
+            message: assistantMsg,
+          });
+        } catch (e: any) {
+          webview.postMessage({
+            type: 'chat-receive',
+            message: {
+              id: `s-${Date.now()}`,
+              role: 'system',
+              text: `Request failed: ${e?.message || String(e)}`,
+              ts: Date.now(),
+            },
+          });
+        }
+        return;
+      }
+
       // 3) Chat / suggestion / summary
       if (msg.type !== 'chat-send') return;
 
@@ -589,76 +715,79 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
 
         if ((isSuggestionMode || isSummaryMode) && selectionRange) {
           if (isSuggestionMode) {
-            // If user provided a custom message, use it, otherwise use default
-            if (userText.trim()) {
-              promptForLLM = userText.trim();
-            } else {
-              promptForLLM =
-                'You are a code transformation engine. ' +
-                'The user selected a fragment of code from a file. ' +
-                'Your task is to improve ONLY that fragment while preserving its original behavior and intent. ' +
+            // Always include code context; use custom instructions if provided
+            const baseInstructions = userText.trim() && userText !== 'Getting suggestions for the selected code...'
+              ? `User instructions: ${userText.trim()}\n\n`
+              : '';
+            
+            promptForLLM =
+              baseInstructions +
+              'You are a code transformation engine. ' +
+              'The user selected a fragment of code from a file. ' +
+              'Your task is to improve ONLY that fragment while preserving its original behavior and intent. ' +
 
-                '\n\nSTRICT OUTPUT RULES:' +
-                '\n- Output ONLY the improved code for the selected fragment.' +
-                '\n- Do NOT include explanations, comments, markdown, backticks, or natural language.' +
-                '\n- Do NOT repeat the original code unless no improvement is necessary.' +
-                '\n- If no meaningful improvement is possible or you are unsure, return the ORIGINAL code unchanged.' +
-                '\n- The output must be directly replaceable in the source file.' +
+              '\n\nSTRICT OUTPUT RULES:' +
+              '\n- Output ONLY the improved code for the selected fragment.' +
+              '\n- Do NOT include explanations, comments, markdown, backticks, or natural language.' +
+              '\n- Do NOT repeat the original code unless no improvement is necessary.' +
+              '\n- If no meaningful improvement is possible or you are unsure, return the ORIGINAL code unchanged.' +
+              '\n- The output must be directly replaceable in the source file.' +
 
-                '\n\nALLOWED IMPROVEMENTS (only if applicable):' +
-                '\n- Improve readability and structure' +
-                '\n- Improve robustness or correctness' +
-                '\n- Fix obvious bugs' +
-                '\n- Simplify logic without changing behavior' +
+              '\n\nALLOWED IMPROVEMENTS (only if applicable):' +
+              '\n- Improve readability and structure' +
+              '\n- Improve robustness or correctness' +
+              '\n- Fix obvious bugs' +
+              '\n- Simplify logic without changing behavior' +
 
-                '\n\nDISALLOWED:' +
-                '\n- Changing public APIs' +
-                '\n- Introducing new dependencies' +
-                '\n- Changing behavior unless fixing a bug' +
+              '\n\nDISALLOWED:' +
+              '\n- Changing public APIs' +
+              '\n- Introducing new dependencies' +
+              '\n- Changing behavior unless fixing a bug' +
 
-                '\n\nConsider the full file ONLY as context (read-only).' +
+              '\n\nConsider the full file ONLY as context (read-only).' +
 
-                '\n\nFull file content:\n' + fullFileContent +
-                '\n\nSelected code to improve:\n' + selectionCode;
-            }
+              '\n\nFull file content:\n' + fullFileContent +
+              '\n\nSelected code to improve:\n' + selectionCode;
           } else if (isSummaryMode) {
-            // Code summary mode
-            if (userText.trim()) {
-              promptForLLM = userText.trim();
-            } else {
-              promptForLLM =
-                'You are a code analysis engine. ' +
-                'The user selected a fragment of code from a file. ' +
-                'Your task is to explain what this code does, based strictly on the code and its file context. ' +
+            // Always include code context; use custom question if provided
+            const customQuestion = userText.trim() && userText !== 'Summarizing the selected code...'
+              ? `User question: ${userText.trim()}\n\n`
+              : '';
+            
+            promptForLLM =
+              customQuestion +
+              'You are a code analysis engine. ' +
+              'The user selected a fragment of code from a file. ' +
+              'Your task is to explain what this code does, based strictly on the code and its file context. ' +
 
-                '\n\nSTRICT RULES:' +
-                '\n- Do NOT speculate beyond what is directly inferable from the code.' +
-                '\n- Do NOT repeat or quote the code.' +
-                '\n- Do NOT include examples or pseudocode.' +
-                '\n- Be concise, technical, and precise.' +
+              '\n\nSTRICT RULES:' +
+              '\n- Do NOT speculate beyond what is directly inferable from the code.' +
+              '\n- Do NOT repeat or quote the code.' +
+              '\n- Do NOT include examples or pseudocode.' +
+              '\n- Be concise, technical, and precise.' +
 
-                '\n\nLENGTH CONSTRAINTS:' +
-                '\n- Summary: exactly 1 sentence.' +
-                '\n- Behavior: exactly 1 sentence.' +
-                '\n- Effects: exactly 1 short sentence.' +
+              '\n\nLENGTH CONSTRAINTS:' +
+              '\n- Summary: exactly 1 sentence.' +
+              '\n- Behavior: exactly 1 sentence.' +
+              '\n- Effects: exactly 1 short sentence.' +
 
-                '\n\nRESPONSE STRUCTURE (use exactly this format):' +
-                '\n 1. **Summary**: <overall purpose of the code>' +
-                '\n 2. **Behavior**: <core logic or decision-making>' +
-                '\n 3. **Effects**: <return value and/or side effects>' +
+              '\n\nRESPONSE STRUCTURE (use exactly this format):' +
+              '\n 1. **Summary**: <overall purpose of the code>' +
+              '\n 2. **Behavior**: <core logic or decision-making>' +
+              '\n 3. **Effects**: <return value and/or side effects>' +
 
-                '\n\nUse the full file ONLY as context (read-only).' +
+              '\n\nUse the full file ONLY as context (read-only).' +
 
-                '\n\nFull file content:\n' + fullFileContent +
-                '\n\nSelected code:\n' + selectionCode;
-            }
+              '\n\nFull file content:\n' + fullFileContent +
+              '\n\nSelected code:\n' + selectionCode;
           }
         }
 
+        const userDisplayText: string = msg.message?.text ?? '';
         const userMsg: ChatMessage = {
           id: msg.message?.id || `u-${Date.now()}`,
           role: 'user',
-          text: promptForLLM,
+          text: userDisplayText,
           ts: Date.now(),
           mode,
         };
@@ -670,6 +799,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           model: selectedModel,
           mode,
           history: contextHistory.slice(-10),
+          retryCount: 0,
         };
 
         if ((isSuggestionMode || isSummaryMode) && selectionRange) {
@@ -689,6 +819,16 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+        });
+
+        sentPayloadByUserId.set(userMsg.id, {
+          payload,
+          mode,
+          model: selectedModel,
+          isSuggestionMode,
+          isSummaryMode,
+          selectionRange,
+          documentUri,
         });
 
         const data: any = await res.json().catch(() => ({}));
@@ -728,6 +868,7 @@ if (!userText.trim() && !isSuggestionMode && !isSummaryMode) {
           ts: Date.now(),
           mode,
           suggestionId,
+          triggeredByMessageId: msg.message?.id,
         };
 
         recordVisible(assistantMsg);

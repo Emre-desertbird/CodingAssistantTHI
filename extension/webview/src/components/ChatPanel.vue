@@ -11,6 +11,7 @@ interface ChatMessage {
   mode?: string;
   suggestionId?: string;
   suggestionHandled?: boolean;
+  triggeredByMessageId?: string; // ID of the user message that triggered this assistant response
   fixItem?: {
     line: number;
     type: string;
@@ -144,6 +145,7 @@ const sendChat = () => {
     text: 'Thinking...',
     ts: Date.now(),
     mode,
+    triggeredByMessageId: msg.id, // Link this response to the user message
   };
 
   messages.value.push(placeholder);
@@ -156,12 +158,55 @@ const sendChat = () => {
     model: selectedModel.value,
     message: {
       ...msg,
-      text: text || '', // Send the actual user input (empty or instructions)
+      text: userText, // Send the user-visible text (including defaults)
     },
   });
 
   messageText.value = '';
 };
+
+const regenerateResponse = (assistantMessage: ChatMessage) => {
+  if (!assistantMessage.triggeredByMessageId) {
+    console.warn('Cannot regenerate: no triggeredByMessageId');
+    return;
+  }
+
+  // Find the original user message
+  const userMsg = messages.value.find(m => m.id === assistantMessage.triggeredByMessageId);
+  if (!userMsg) {
+    console.warn('Cannot regenerate: user message not found');
+    return;
+  }
+
+  // Remove the assistant message being regenerated
+  const idx = messages.value.findIndex(m => m.id === assistantMessage.id);
+  if (idx !== -1) {
+    messages.value.splice(idx, 1);
+  }
+
+  // Add "Thinking..." placeholder
+  const placeholder: ChatMessage = {
+    id: `p-${Date.now()}`,
+    role: 'assistant',
+    text: 'Thinking...',
+    ts: Date.now(),
+    mode: userMsg.mode,
+    triggeredByMessageId: userMsg.id,
+  };
+
+  messages.value.push(placeholder);
+  lastThinkingId = placeholder.id;
+  thinking.value = true;
+
+  // Ask extension to regenerate using the original payload for this user message
+  vscode?.postMessage({
+    type: 'regenerate-request',
+    userMessageId: userMsg.id,
+    mode: userMsg.mode || 'chat',
+    model: selectedModel.value,
+  });
+};
+
 // Listen for selection check result from extension
 onMounted(() => {
   window.addEventListener('message', (ev: MessageEvent) => {
@@ -387,9 +432,21 @@ const onMessage = (ev: MessageEvent) => {
           role: incoming.role ?? messages.value[idx].role,
           mode: incoming.mode ?? messages.value[idx].mode,
           suggestionId: incoming.suggestionId ?? messages.value[idx].suggestionId,
+          triggeredByMessageId: messages.value[idx].triggeredByMessageId,
         };
         thinking.value = false;
         lastThinkingId = null;
+        return;
+      }
+    }
+
+    // Replace prior assistant response for same user message if present
+    if (incoming.triggeredByMessageId) {
+      const existingIdx = messages.value.findIndex(
+        (m) => m.role === 'assistant' && m.triggeredByMessageId === incoming.triggeredByMessageId
+      );
+      if (existingIdx !== -1) {
+        messages.value[existingIdx] = incoming;
         return;
       }
     }
@@ -447,6 +504,16 @@ function formatText(m: ChatMessage): string {
   const safe = DOMPurify.sanitize(html);
   return insertSoftHyphensInHtml(safe).trim();
 }
+
+function isLastAssistantMessage(msgId: string): boolean {
+  // Find the last assistant message
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'assistant') {
+      return messages.value[i].id === msgId;
+    }
+  }
+  return false;
+}
 </script>
 
 <template>
@@ -459,17 +526,28 @@ function formatText(m: ChatMessage): string {
   <div v-if="!m.fixItem" class="bubble assistant">
     <div class="text" v-html="formatText(m)"></div>
 
-    <!-- Extra controls for Get Suggestion results -->
-    <div
-      v-if="m.mode === 'get-suggestions' && m.suggestionId && !m.suggestionHandled"
-      class="suggestion-actions"
-    >
-      <button class="suggestion-btn apply" @click="applySuggestion(m.suggestionId)">
-        Apply
+    <!-- Bottom action buttons (only for last assistant message) -->
+    <div v-if="isLastAssistantMessage(m.id) && m.text !== 'Thinking...'" class="bottom-actions">
+      <!-- Regenerate button -->
+      <button 
+        v-if="m.triggeredByMessageId" 
+        class="regenerate-btn" 
+        @click="regenerateResponse(m)" 
+        title="Regenerate response" 
+        aria-label="Regenerate response"
+      >
+        ↻
       </button>
-      <button class="suggestion-btn deny" @click="denySuggestion(m.suggestionId)">
-        Deny
-      </button>
+      
+      <!-- Apply/Deny buttons for suggestions -->
+      <template v-if="m.mode === 'get-suggestions' && m.suggestionId && !m.suggestionHandled">
+        <button class="suggestion-btn apply" @click="applySuggestion(m.suggestionId)">
+          Apply
+        </button>
+        <button class="suggestion-btn deny" @click="denySuggestion(m.suggestionId)">
+          Deny
+        </button>
+      </template>
     </div>
   </div>
   
@@ -675,4 +753,8 @@ function formatText(m: ChatMessage): string {
 .suggestion-btn.apply:hover { background:linear-gradient(135deg, rgba(100,255,160,0.60), rgba(60,200,140,0.50)); transform:translateY(-1px); }
 .suggestion-btn.deny { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.65); border:1px solid rgba(255,255,255,0.18); }
 .suggestion-btn.deny:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.85); }
+
+.bottom-actions { display:flex; gap:6px; margin-top:8px; align-items:center; }
+.regenerate-btn { padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; border:none; transition:.12s; background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.6); flex-shrink:0; line-height:1; border:1px solid rgba(255,255,255,0.12); }
+.regenerate-btn:hover { background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.9); }
 </style>
