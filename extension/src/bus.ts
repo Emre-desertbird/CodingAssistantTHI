@@ -73,12 +73,8 @@ export async function togglePreCommitHook(enabled: boolean, ctx: vscode.Extensio
   if (!workspaceRoot) return;
   const gitRoot = await findGitRoot(workspaceRoot);
   if (!gitRoot) {
-    const choice = await vscode.window.showErrorMessage(
-      'Could not find git repository. Is the workspace folder inside a git repository?',
-      'Open Folder',
-      'Cancel'
-    );
-    if (choice === 'Open Folder') vscode.commands.executeCommand('vscode.openFolder');
+    // Silently skip if not in a git repository
+    console.log('Pre-commit hook toggle skipped: not in a git repository');
     return;
   }
   const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
