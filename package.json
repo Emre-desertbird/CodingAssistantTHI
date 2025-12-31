@@ -9,7 +9,8 @@
     "extension:compile": "cd extension && npm run compile",
     "extension:watch": "cd extension && npm run watch",
     "extension:dev": "cd extension && code --extensionDevelopmentPath=%cd%",
-    "dev": "concurrently \"npm run backend\" \"npm run extension:dev\"",
+    "dev": "npm run extension:build && concurrently \"npm run backend\" \"npm run extension:dev\"",
+    "extension:build": "cd extension && npm run build",
     "start": "npm run dev",
     "test": "cd extension && npm test"
   },
@@ -18,11 +19,13 @@
   ],
   "dependencies": {
     "@vitejs/plugin-vue": "^6.0.3",
-    "vite": "^7.3.0"
+    "vite": "^5.4.0",
+    "glob": "^13.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.4",
-    "concurrently": "^9.2.1"
+    "concurrently": "^9.2.1",
+    "@vscode/vsce": "^2.21.0"
   },
   "repository": {
     "type": "git",

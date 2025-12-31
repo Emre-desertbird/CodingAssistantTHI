@@ -54,15 +54,6 @@ const chatWindowRef = ref<HTMLDivElement | null>(null);
 const messageText = ref('');
 const composerRef = ref<HTMLTextAreaElement | null>(null);
 
-const adjustComposerHeight = () => {
-  const el = composerRef.value;
-  if (!el) return;
-  el.style.height = 'auto';
-  el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-};
-
-watch(messageText, () => nextTick(() => adjustComposerHeight()));
-onMounted(() => nextTick(() => adjustComposerHeight()));
 
 // Auto-scroll to bottom when messages change
 watch(messages, () => {
@@ -697,7 +688,7 @@ function isLastAssistantMessage(msgId: string): boolean {
 .composer-wrapper { display:flex; flex-direction:column; gap:6px; }
 .composer-input-row { display:block; }
 .composer-controls-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.composer-textarea { width:100%; padding:6px 8px; border-radius:4px; border:1px solid rgba(0,0,0,0.12); background:var(--vscode-editor-background); color:var(--vscode-editor-foreground); resize:none; overflow:hidden; min-height:32px; max-height:200px; font-family:inherit; font-size:12px; box-sizing:border-box; }
+.composer-textarea { width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.12); background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); /* Fixed size + scroll for long prompts */height: 88px; min-height: 88px; max-height: 88px; overflow-y: auto; overflow-x: hidden; resize: none; font-family: inherit; font-size: 12px; box-sizing: border-box;}
 .mode-switch-group { display:inline-flex; align-items:center; background:var(--vscode-input-background); border:1px solid var(--vscode-panel-border); border-radius:4px; overflow:hidden; }
 .mode-switch { background:transparent; color:var(--vscode-editor-foreground); border:none; padding:4px 12px; font-size:12px; cursor:pointer; font-weight:500; transition:background 0.15s, color 0.15s; outline:none; font-family:inherit; }
 .mode-switch.active { background:linear-gradient(135deg, rgba(120,200,255,0.18), rgba(80,160,240,0.10)); color:var(--vscode-input-foreground); font-weight:600; }
