@@ -720,7 +720,7 @@ function isLastAssistantMessage(msgId: string): boolean {
 .composer-hint { color:var(--muted); font-size:11px; margin-left:4px; font-family:inherit; }
 
 /* Fix Item Styles */
-.fix-item { background:linear-gradient(135deg, rgba(255,193,7,0.15), rgba(255,152,0,0.08)); border:1px solid rgba(255,193,7,0.4); border-radius:12px; padding:12px; max-width:600px; display:flex; flex-direction:column; gap:10px; margin:4px 0; }
+.fix-item { background: linear-gradient(135deg, rgba(255,193,7,0.15), rgba(255,152,0,0.08)); border: 1px solid rgba(255,193,7,0.4); border-radius: 12px; padding: 12px; max-width: 82%; display: inline-block; box-sizing: border-box; margin: 4px 0; }
 .fix-header { display:flex; align-items:center; gap:10px; justify-content:space-between; }
 .fix-type { padding:3px 10px; border-radius:4px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.5px; }
 .fix-type.security { background:linear-gradient(135deg, rgba(244,67,54,0.6), rgba(211,47,47,0.5)); color:#fff; }
