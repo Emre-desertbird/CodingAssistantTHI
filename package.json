@@ -1,0 +1,44 @@
+{
+  "name": "thi-coding-assistant",
+  "version": "1.0.0",
+  "description": "AI-powered VS Code extension",
+  "scripts": {
+    "install:all": "npm install && cd extension && npm install && cd ..",
+    "backend": "cd backend && venv\\Scripts\\python.exe app.py",
+    "backend:dev": "start powershell -NoExit -Command \"cd backend; .\\venv\\Scripts\\python.exe app.py\"",
+    "extension:compile": "cd extension && npm run compile",
+    "extension:watch": "cd extension && npm run watch",
+    "extension:dev": "cd extension && code --extensionDevelopmentPath=%cd%",
+    "dev": "npm run extension:build && concurrently \"npm run backend\" \"npm run extension:dev\"",
+    "extension:build": "cd extension && npm run build",
+    "start": "npm run dev",
+    "test": "cd extension && npm test"
+  },
+  "workspaces": [
+    "extension"
+  ],
+  "dependencies": {
+    "@vitejs/plugin-vue": "^6.0.3",
+    "vite": "^5.4.0",
+    "glob": "^13.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.4",
+    "concurrently": "^9.2.1",
+    "@vscode/vsce": "^2.21.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "your-repo-url"
+  },
+  "keywords": [
+    "vscode",
+    "extension",
+    "ai",
+    "code-review",
+    "ollama",
+    "groq"
+  ],
+  "author": "Your Name",
+  "license": "MIT"
+}

@@ -1,0 +1,84 @@
+# Node dependencies
+node_modules/
+extension/node_modules/
+extension/webview/node_modules/
+
+# Build outputs
+dist/
+build/
+# Extension build output
+extension/dist/
+# Webview build output (adjusted for extension subfolder)
+extension/webview/dist/
+extension/webview/.vite/
+
+# (legacy path kept for safety if structure changes)
+webview/node_modules/
+
+# Vite / cache
+.vite/
+
+# VS Code workspace settings and local history
+.vscode/
+.history/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# Environment files
+*.env
+.env.*.local
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Source maps
+*.map
+# Chat history
+backend/chat_history/
+
+# Extension packages
+*.vsix
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Editor/IDE
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+
+# Misc
+.vscode-test/
+*.bak
+*.tmp
+
+# Generated webview assets in the extension (kept out of git; build before publish)
+extension/media/assets/
+extension/media/panel.html
+extension/media/rightview.html
+
+
+# Python virtual environments (ignore in all folders)
+venv/
+.venv/
+
+# Allow sharing portable debug configs
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
