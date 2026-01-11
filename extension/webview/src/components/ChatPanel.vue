@@ -18,6 +18,7 @@ interface ChatMessage {
     why: string;
     fix: string;
   };
+  fixId?: string;
 }
 
 interface ModelInfo {
@@ -258,7 +259,7 @@ function applySuggestion(id: string) {
   });
   
   // Mark suggestion as handled to hide buttons
-  const msg = messages.value.find(m => m.suggestionId === id);
+  const msg = messages.value.find(m => m.suggestionId === id || m.fixId === id);
   if (msg) {
     msg.suggestionHandled = true;
   }
@@ -266,7 +267,7 @@ function applySuggestion(id: string) {
 
 function denySuggestion(id: string) {
   // Mark suggestion as handled to hide buttons
-  const msg = messages.value.find(m => m.suggestionId === id);
+  const msg = messages.value.find(m => m.suggestionId === id || m.fixId === id);
   if (msg) {
     msg.suggestionHandled = true;
   }
@@ -375,6 +376,9 @@ const onMessage = (ev: MessageEvent) => {
       return;
     }
     if (data.fixes && data.fixes.length > 0) {
+      // Remove only previous fix items and review summaries
+      messages.value = messages.value.filter(m => !m.fixItem && !m.id.startsWith('review-summary-'));
+      
       // Show a summary message first
       messages.value.push({
         id: `review-summary-${Date.now()}`,
@@ -382,13 +386,15 @@ const onMessage = (ev: MessageEvent) => {
         text: `🔍 Found **${data.fixCount}** critical issue${data.fixCount !== 1 ? 's' : ''} to fix`,
         ts: Date.now()
       });
-      // Add individual fix items
+      
+      // Add individual fix items with stable IDs
       for (const fix of data.fixes) {
         messages.value.push({
-          id: fix.id,
+          id: fix.id, // Use stable ID from backend
           role: 'assistant',
           text: '',
           ts: Date.now(),
+          fixId: fix.id, // Use same stable ID
           fixItem: {
             line: fix.line,
             type: fix.type,
@@ -397,6 +403,7 @@ const onMessage = (ev: MessageEvent) => {
           }
         });
       }
+      
       if (data.sourceInfo) {
         messages.value.push({
           id: `source-info-${Date.now()}`,
@@ -552,9 +559,9 @@ function isLastAssistantMessage(msgId: string): boolean {
       <p class="fix-why">{{ m.fixItem.why }}</p>
       <pre class="fix-code"><code>{{ m.fixItem.fix }}</code></pre>
     </div>
-    <div class="fix-actions">
-      <button class="fix-btn apply" @click="applySuggestion(m.id)">Apply Fix</button>
-      <button class="fix-btn deny" @click="denySuggestion(m.id)">Skip</button>
+    <div v-if="!m.suggestionHandled" class="fix-actions">
+      <button class="fix-btn apply" @click="applySuggestion(m.fixId || m.id)">Apply Fix</button>
+      <button class="fix-btn deny" @click="denySuggestion(m.fixId || m.id)">Skip</button>
     </div>
   </div>
 </div>

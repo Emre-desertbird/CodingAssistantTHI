@@ -287,16 +287,24 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
         "- Dangerous practices (mutable defaults, unsafe file operations, missing null checks on critical paths)\n\n"
         "IGNORE: minor style, naming, or performance optimizations.\n\n"
         "For each critical issue, provide:\n"
-        "1. Line number (use exact line numbers from the code)\n"
+        "1. Exact line number from the numbered code\n"
         "2. Issue type (SECURITY, LOGIC_ERROR, or DANGEROUS_PRACTICE)\n"
         "3. Brief explanation (1 sentence max)\n"
-        "4. Suggested fix (the corrected code)\n\n"
-        "Format each fix as:\n"
+        "4. Complete replacement line WITH EXACT ORIGINAL INDENTATION\n\n"
+        "CRITICAL INDENTATION RULES:\n"
+        "- Look at the numbered code and COUNT the exact spaces/tabs at the start of the line\n"
+        "- Your FIX must start with THE EXACT SAME number of spaces/tabs\n"
+        "- Example: Original line '14:     return result' has 4 spaces, so fix MUST be '    return corrected_result'\n"
+        "- DO NOT add or remove any leading whitespace from the original line\n"
+        "- The fix is a direct line replacement - it must match the original indentation perfectly\n\n"
+        "Format each fix EXACTLY as:\n"
         "LINE: <number>\n"
         "TYPE: <SECURITY|LOGIC_ERROR|DANGEROUS_PRACTICE>\n"
         "WHY: <one sentence explanation>\n"
-        "FIX: <corrected code line(s)>\n\n"
-        "If code is truly clean, respond ONLY with: 'REVIEW_OK'"
+        "FIX: <complete line with exact indentation>\n\n"
+        "IMPORTANT: After 'FIX:' put a space and then the COMPLETE line including leading spaces.\n"
+        "Example: 'FIX:     return result' (note the 4 spaces after the colon and space)\n\n"
+        "If no critical issues are found, respond with: 'REVIEW_OK'."
     )
     
     # Add line numbers to help the LLM identify lines
@@ -323,7 +331,7 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
                 "model": DEFAULT_OLLAMA_MODEL
             }, 200
         else:
-            fixes = parse_fixes_from_response(content)
+            fixes = parse_fixes_from_response(content, lines)
             return {
                 "status": "NEEDS_FIXES" if fixes else "OK",
                 "fixes": fixes,
@@ -350,7 +358,7 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
             "model": DEFAULT_FALLBACK_MODEL
         }, 200
     else:
-        fixes = parse_fixes_from_response(content)
+        fixes = parse_fixes_from_response(content, lines)
         return {
             "status": "NEEDS_FIXES" if fixes else "OK",
             "fixes": fixes,
@@ -358,62 +366,98 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
             "model": DEFAULT_FALLBACK_MODEL
         }, 200
 
-def parse_fixes_from_response(response: str) -> List[Dict]:
-    """Parse structured fixes from LLM response.
+def parse_fixes_from_response(response: str, original_lines: List[str]) -> List[Dict]:
+    """Parse structured fixes from LLM response and ensure proper indentation.
     
-    Expected format:
+    Expected format per fix:
     LINE: <number>
     TYPE: <SECURITY|LOGIC_ERROR|DANGEROUS_PRACTICE>
     WHY: <explanation>
-    FIX: <code>
+    FIX: <complete line with exact indentation>
+    
+    Args:
+        response: LLM response text
+        original_lines: Original code split by lines (for indentation validation)
     """
     fixes = []
     blocks = response.split('\n\n')
     
     for block in blocks:
-        lines = block.strip().split('\n')
+        block_lines = block.strip().split('\n')
         fix = {}
-        current_key = None
-        fix_code_lines = []
+        fix_code = None
         
-        for line in lines:
-            if line.startswith('LINE:'):
+        for i, line in enumerate(block_lines):
+            stripped = line.strip()
+            
+            if stripped.startswith('LINE:'):
                 try:
-                    fix['line'] = int(line.replace('LINE:', '').strip())
-                except:
-                    pass
-            elif line.startswith('TYPE:'):
-                fix['type'] = line.replace('TYPE:', '').strip()
-            elif line.startswith('WHY:'):
-                fix['why'] = line.replace('WHY:', '').strip()
-                current_key = 'why'
+                    fix['line'] = int(stripped.replace('LINE:', '').strip())
+                except ValueError:
+                    continue
+                    
+            elif stripped.startswith('TYPE:'):
+                fix['type'] = stripped.replace('TYPE:', '').strip()
+                
+            elif stripped.startswith('WHY:'):
+                fix['why'] = stripped.replace('WHY:', '').strip()
+                
             elif line.startswith('FIX:'):
-                fix_code_lines = [line.replace('FIX:', '').strip()]
-                current_key = 'fix'
-            elif current_key == 'fix' and line.strip():
-                fix_code_lines.append(line.strip())
+                # Extract everything after "FIX: " - DO NOT strip leading whitespace
+                # Split by 'FIX:' and take everything after it
+                parts = line.split('FIX:', 1)
+                if len(parts) == 2:
+                    # Remove only the single space after "FIX:" if present, keep all other whitespace
+                    fix_code = parts[1]
+                    if fix_code.startswith(' '):
+                        fix_code = fix_code[1:]  # Remove the single space after colon
+                else:
+                    fix_code = ''
         
-        if fix_code_lines:
-            fix['fix'] = '\n'.join(fix_code_lines)
-        
-        if 'line' in fix and 'type' in fix and 'fix' in fix:
-            fixes.append(fix)
+        # Validate and ensure proper indentation
+        if 'line' in fix and 'type' in fix and fix_code is not None:
+            line_num = fix['line']
+            
+            # Validate line number is in range
+            if 1 <= line_num <= len(original_lines):
+                original_line = original_lines[line_num - 1]
+                
+                # Extract original indentation (leading whitespace)
+                original_indent_len = len(original_line) - len(original_line.lstrip())
+                original_indent = original_line[:original_indent_len]
+                
+                # Check if fix has any indentation
+                fix_stripped = fix_code.lstrip()
+                fix_indent_len = len(fix_code) - len(fix_stripped)
+                
+                # If LLM provided correct indentation, use it; otherwise add original indentation
+                if fix_indent_len == original_indent_len:
+                    # LLM got it right
+                    fix['fix'] = fix_code
+                elif fix_indent_len == 0 and original_indent_len > 0:
+                    # LLM forgot indentation, add original
+                    fix['fix'] = original_indent + fix_stripped
+                else:
+                    # LLM provided wrong indentation, replace with original
+                    fix['fix'] = original_indent + fix_stripped
+                
+                fixes.append(fix)
     
     return fixes
 
 def report_usage_to_model_manager(model_name: str, source: str = "ollama"):
-        """
-        Report model usage to the Model Manager for tracking/ranking.
-        This is fire-and-forget - failures are logged but don't affect the response.
-        """
-        try:
-            requests.post(
-                f"{MODEL_MANAGER_URL}/api/usage/track",
-                json={"model": model_name, "source": source},
-                timeout=2  # Short timeout - don't delay user response
-            )
-        except Exception as e:
-            pass
+    """
+    Report model usage to the Model Manager for tracking/ranking.
+    This is fire-and-forget - failures are logged but don't affect the response.
+    """
+    try:
+        requests.post(
+            f"{MODEL_MANAGER_URL}/api/usage/track",
+            json={"model": model_name, "source": source},
+            timeout=2  # Short timeout - don't delay user response
+        )
+    except Exception as e:
+        pass
 
 def get_ollama_status() -> tuple[dict, int]:
     """Check if Ollama is reachable and list available models."""

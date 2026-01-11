@@ -303,16 +303,26 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
               }
             });
           } else if (data.status === 'NEEDS_FIXES' && data.fixes) {
-            // Store fixes for apply/deny actions
-            for (const fix of data.fixes) {
-              const fixId = `fix-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-              suggestionStore.set(fixId, {
+            // Create stable fix IDs based on documentUri + line number
+            const fixesWithIds = data.fixes.map((fix: any) => {
+              const stableFixId = `fix-${documentUri}-line-${fix.line}`;
+              
+              // Store fix with stable ID
+              suggestionStore.set(stableFixId, {
                 documentUri,
                 lineNumber: fix.line - 1, // Convert to 0-indexed
                 replacement: fix.fix,
-                originalCode: undefined // Will be set by the UI if needed
+                originalCode: undefined
               });
-            }
+
+              return {
+                id: stableFixId,
+                line: fix.line,
+                type: fix.type,
+                why: fix.why,
+                fix: fix.fix
+              };
+            });
 
             // Send fixes to UI with proper formatting
             const source = data.source || 'unknown';
@@ -321,15 +331,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
             webview.postMessage({
               type: 'manual-review-response',
-              fixes: data.fixes.map((fix: any, idx: number) => ({
-                id: Array.from(suggestionStore.keys())[idx],
-                line: fix.line,
-                type: fix.type,
-                why: fix.why,
-                fix: fix.fix
-              })),
+              fixes: fixesWithIds,
               sourceInfo: sourceInfo,
-              fixCount: data.fixes.length
+              fixCount: fixesWithIds.length
             });
           } else if (data.error) {
             webview.postMessage({
