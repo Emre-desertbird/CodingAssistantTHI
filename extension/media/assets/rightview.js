@@ -1,1 +1,0 @@
-import{C as o,_ as t,r as s,c as n,o as a,a as c,b as p}from"./styles-DVrp6sZV.js";const _={components:{ChatPanel:o}},r={class:"assistant col",style:{height:"100%","min-height":"0"}};function i(h,l,m,f,v,C){const e=s("ChatPanel");return a(),n("div",r,[c(e)])}const d=t(_,[["render",i]]);p(d).provide("vscode",window.__vscode__).mount("#app");
