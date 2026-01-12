@@ -19,6 +19,7 @@ interface ChatMessage {
     fix: string;
   };
   fixId?: string;
+  isThinking?: boolean; // Flag for showing animated thinking indicator
 }
 
 interface ModelInfo {
@@ -49,6 +50,7 @@ const showSettings = ref(false);
 const thinking = ref(false);
 const reviewing = ref(false);
 let lastThinkingId: string | null = null;
+const cancelledRequests = new Map<string, string>(); // Map<thinkingId, userMessageId>
 
 const chatWindowRef = ref<HTMLDivElement | null>(null);
 
@@ -130,14 +132,15 @@ const sendChat = () => {
 
   messages.value.push(msg);
 
-  // Show "Thinking..." placeholder for all modes
+  // Show animated thinking indicator for all modes
   const placeholder: ChatMessage = {
     id: `p-${Date.now()}`,
     role: 'assistant',
-    text: 'Thinking...',
+    text: '',
     ts: Date.now(),
     mode,
-    triggeredByMessageId: msg.id, // Link this response to the user message
+    triggeredByMessageId: msg.id,
+    isThinking: true, // Special flag for thinking state
   };
 
   messages.value.push(placeholder);
@@ -157,9 +160,43 @@ const sendChat = () => {
   messageText.value = '';
 };
 
+const cancelThinking = (messageId?: string) => {
+  const idToCancel = messageId || lastThinkingId;
+  if (idToCancel) {
+    // Find the thinking message to get its triggeredByMessageId
+    const thinkingMsg = messages.value.find((m) => m.id === idToCancel);
+    if (thinkingMsg && thinkingMsg.triggeredByMessageId) {
+      // Store both IDs for matching later
+      cancelledRequests.set(idToCancel, thinkingMsg.triggeredByMessageId);
+      
+      // Notify backend to remove this from history
+      vscode?.postMessage({
+        type: 'cancel-thinking',
+        thinkingId: idToCancel,
+        userMessageId: thinkingMsg.triggeredByMessageId,
+      });
+    }
+    // Remove the thinking message from UI
+    const idx = messages.value.findIndex((m) => m.id === idToCancel);
+    if (idx !== -1) {
+      messages.value.splice(idx, 1);
+    }
+  }
+  // Clear thinking state IMMEDIATELY for responsive UI
+  thinking.value = false;
+  lastThinkingId = null;
+  messageText.value = '';
+};
+
 const regenerateResponse = (assistantMessage: ChatMessage) => {
   if (!assistantMessage.triggeredByMessageId) {
     console.warn('Cannot regenerate: no triggeredByMessageId');
+    return;
+  }
+
+  // Don't allow regenerating while already thinking
+  if (thinking.value) {
+    console.warn('Already processing a request');
     return;
   }
 
@@ -176,21 +213,22 @@ const regenerateResponse = (assistantMessage: ChatMessage) => {
     messages.value.splice(idx, 1);
   }
 
-  // Add "Thinking..." placeholder
+  // Create and add thinking placeholder
   const placeholder: ChatMessage = {
     id: `p-${Date.now()}`,
     role: 'assistant',
-    text: 'Thinking...',
+    text: '',
     ts: Date.now(),
     mode: userMsg.mode,
     triggeredByMessageId: userMsg.id,
+    isThinking: true,
   };
 
   messages.value.push(placeholder);
   lastThinkingId = placeholder.id;
   thinking.value = true;
 
-  // Ask extension to regenerate using the original payload for this user message
+  // Ask extension to regenerate
   vscode?.postMessage({
     type: 'regenerate-request',
     userMessageId: userMsg.id,
@@ -430,15 +468,26 @@ const onMessage = (ev: MessageEvent) => {
   if ((data?.type === 'chat-receive' || data?.type === 'suggestion-receive') && data.message) {
     const incoming = data.message as ChatMessage;
 
+    // FIRST: Check if we're currently thinking and this is the response
     if (thinking.value && lastThinkingId) {
+      // Check if this thinking was cancelled
+      if (cancelledRequests.has(lastThinkingId)) {
+        cancelledRequests.delete(lastThinkingId);
+        thinking.value = false;
+        lastThinkingId = null;
+        return; // Discard cancelled response
+      }
+      
+      // Not cancelled - replace the thinking placeholder with actual response
       const idx = messages.value.findIndex((m) => m.id === lastThinkingId);
       if (idx !== -1) {
         messages.value[idx] = {
-          ...messages.value[idx],
-          text: incoming.text || messages.value[idx].text,
-          role: incoming.role ?? messages.value[idx].role,
-          mode: incoming.mode ?? messages.value[idx].mode,
-          suggestionId: incoming.suggestionId ?? messages.value[idx].suggestionId,
+          id: `m-${Date.now()}`,
+          role: incoming.role ?? 'assistant',
+          text: incoming.text || '',
+          ts: Date.now(),
+          mode: incoming.mode,
+          suggestionId: incoming.suggestionId,
           triggeredByMessageId: messages.value[idx].triggeredByMessageId,
         };
         thinking.value = false;
@@ -447,17 +496,37 @@ const onMessage = (ev: MessageEvent) => {
       }
     }
 
-    // Replace prior assistant response for same user message if present
+    // SECOND: Check if this is a late response for a cancelled request
+    // Match by triggeredByMessageId (the user message that triggered this response)
     if (incoming.triggeredByMessageId) {
+      // Check if any cancelled request was for this user message
+      for (const [thinkingId, userMsgId] of cancelledRequests.entries()) {
+        if (userMsgId === incoming.triggeredByMessageId) {
+          // This is a response to a cancelled request - discard it
+          cancelledRequests.delete(thinkingId);
+          return;
+        }
+      }
+      
+      // Not cancelled - check if there's already a response for this user message
       const existingIdx = messages.value.findIndex(
         (m) => m.role === 'assistant' && m.triggeredByMessageId === incoming.triggeredByMessageId
       );
       if (existingIdx !== -1) {
-        messages.value[existingIdx] = incoming;
+        // Already have a response, ignore duplicate
         return;
       }
     }
+    
+    // Clean up old cancelled requests (keep last 5 to handle edge cases)
+    if (cancelledRequests.size > 5) {
+      const entries = Array.from(cancelledRequests.entries());
+      cancelledRequests.clear();
+      // Keep only the most recent ones
+      entries.slice(-5).forEach(([k, v]) => cancelledRequests.set(k, v));
+    }
 
+    // THIRD: No thinking state and no existing message - add it
     messages.value.push(incoming);
   }
 };
@@ -531,22 +600,28 @@ function isLastAssistantMessage(msgId: string): boolean {
 <div v-if="m.role==='assistant'" class="row-inner assistant">
   <!-- Regular message bubble -->
   <div v-if="!m.fixItem" class="bubble assistant">
-    <div class="text" v-html="formatText(m)"></div>
+    <!-- Thinking indicator - centered - click to cancel -->
+    <div v-if="m.isThinking" class="thinking-wrapper">
+      <div class="thinking-container">
+        <div class="spinner"></div>
+      </div>
+    </div>
+    <!-- Regular text -->
+    <div v-else class="text" v-html="formatText(m)"></div>
 
-    <!-- Bottom action buttons (only for last assistant message) -->
-    <div v-if="isLastAssistantMessage(m.id) && m.text !== 'Thinking...'" class="bottom-actions">
+    <!-- Bottom action buttons (only for last assistant message, not while thinking) -->
+    <div v-if="isLastAssistantMessage(m.id) && !m.isThinking" class="bottom-actions">
       <!-- Regenerate button -->
       <button 
         v-if="m.triggeredByMessageId" 
         class="regenerate-btn" 
         @click="regenerateResponse(m)" 
+        :disabled="thinking"
         title="Regenerate response" 
         aria-label="Regenerate response"
       >
         ↻
       </button>
-      
-      <!-- Apply/Deny buttons for suggestions -->
       <template v-if="m.mode === 'get-suggestions' && m.suggestionId && !m.suggestionHandled">
         <button class="suggestion-btn apply" @click="applySuggestion(m.suggestionId)">
           Apply
@@ -619,6 +694,7 @@ function isLastAssistantMessage(msgId: string): boolean {
       <div class="composer-wrapper">
         <div class="composer-input-row">
           <textarea ref="composerRef" v-model="messageText" @keydown="onComposerKeydown"
+            :disabled="false"
             :placeholder="
               selectedMode === 'get-suggestions' ? 'Instructions for the suggestion (optional)'
               : selectedMode === 'code-summary' ? 'Question about the selected code (optional)'
@@ -631,9 +707,15 @@ function isLastAssistantMessage(msgId: string): boolean {
             <button class="mode-switch" :class="{active: selectedMode==='get-suggestions'}" @click="setMode('get-suggestions')" title="Get Suggestions: Improve selected code">Get Suggestions</button>
             <button class="mode-switch" :class="{active: selectedMode==='code-summary'}" @click="setMode('code-summary')" title="Code Summary: Summarize selected code">Code Summary</button>
           </div>
-          <button class="send-btn" @click="sendChat" aria-label="Send message" title="Send">
+          <!-- Send/Cancel button -->
+          <button v-if="!thinking" class="send-btn" @click="sendChat" :disabled="!messageText.trim()" aria-label="Send message" title="Send">
             <svg width="16" height="16" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block; margin-left:2px;">
               <path d="M3.5 18.5L18.5 11L3.5 3.5V9.5L14.5 11L3.5 12.5V18.5Z" fill="none" stroke="var(--vscode-icon-foreground, var(--vscode-editor-foreground))" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button v-else class="cancel-btn-primary" @click="cancelThinking()" aria-label="Cancel" title="Cancel (Esc)">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+              <path d="M2 2L14 14M14 2L2 14" stroke="var(--vscode-icon-foreground, var(--vscode-editor-foreground))" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
         </div>
@@ -705,6 +787,7 @@ function isLastAssistantMessage(msgId: string): boolean {
 .composer-input-row { display:block; }
 .composer-controls-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
 .composer-textarea { width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.12); background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); /* Fixed size + scroll for long prompts */height: 88px; min-height: 88px; max-height: 88px; overflow-y: auto; overflow-x: hidden; resize: none; font-family: inherit; font-size: 12px; box-sizing: border-box;}
+.composer-textarea:disabled { opacity: 0.6; cursor: not-allowed; }
 .mode-switch-group { display:inline-flex; align-items:center; background:var(--vscode-input-background); border:1px solid var(--vscode-panel-border); border-radius:4px; overflow:hidden; }
 .mode-switch { background:transparent; color:var(--vscode-editor-foreground); border:none; padding:4px 12px; font-size:12px; cursor:pointer; font-weight:500; transition:background 0.15s, color 0.15s; outline:none; font-family:inherit; }
 .mode-switch.active { background:linear-gradient(135deg, rgba(120,200,255,0.18), rgba(80,160,240,0.10)); color:var(--vscode-input-foreground); font-weight:600; }
@@ -733,7 +816,55 @@ function isLastAssistantMessage(msgId: string): boolean {
   opacity:0.6;
   cursor:not-allowed;
 }
+.cancel-btn-primary {
+  width:24px;
+  height:24px;
+  border-radius:4px;
+  background:var(--vscode-button-background);
+  color:var(--vscode-icon-foreground, var(--vscode-editor-foreground));
+  border:none;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:background 0.15s, color 0.15s;
+  font-size:13px;
+  margin-left:3px;
+  padding:0;
+}
+.cancel-btn-primary:hover {
+  background:var(--vscode-button-hoverBackground);
+  color:var(--vscode-button-foreground);
+}
 .composer-hint { color:var(--muted); font-size:11px; margin-left:4px; font-family:inherit; }
+
+/* Thinking wrapper - centered in bubble */
+.thinking-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  padding: 8px 0;
+}
+
+/* Thinking Indicator Animation - Subtle VS Code Style */
+.thinking-container {
+  padding: 4px 0;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-top-color: var(--vscode-editor-foreground);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 
 /* Fix Item Styles */
 .fix-item { background: linear-gradient(135deg, rgba(255,193,7,0.15), rgba(255,152,0,0.08)); border: 1px solid rgba(255,193,7,0.4); border-radius: 12px; padding: 12px; max-width: 82%; display: inline-block; box-sizing: border-box; margin: 4px 0; }

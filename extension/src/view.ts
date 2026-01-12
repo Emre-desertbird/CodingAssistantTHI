@@ -234,6 +234,37 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
             }
       if (!msg || !msg.type) return;
 
+      // Handle thinking cancellation - remove from history
+      if (msg.type === 'cancel-thinking') {
+        const { userMessageId } = msg;
+        if (userMessageId) {
+          // Remove the user message and any associated assistant response from history
+          const userIdx = visibleHistory.findIndex((m) => m.id === userMessageId);
+          if (userIdx !== -1) {
+            visibleHistory.splice(userIdx, 1);
+          }
+          const assistantIdx = visibleHistory.findIndex(
+            (m) => m.role === 'assistant' && m.triggeredByMessageId === userMessageId
+          );
+          if (assistantIdx !== -1) {
+            visibleHistory.splice(assistantIdx, 1);
+          }
+          
+          // Also remove from context history
+          const ctxUserIdx = contextHistory.findIndex((m) => m.id === userMessageId);
+          if (ctxUserIdx !== -1) {
+            contextHistory.splice(ctxUserIdx, 1);
+          }
+          const ctxAssistantIdx = contextHistory.findIndex(
+            (m) => m.role === 'assistant' && m.triggeredByMessageId === userMessageId
+          );
+          if (ctxAssistantIdx !== -1) {
+            contextHistory.splice(ctxAssistantIdx, 1);
+          }
+        }
+        return;
+      }
+
       // 0) Load chat history from backend
       if (msg.type === 'load-history-request') {
         const history = visibleHistory.slice(-HISTORY_LIMIT);

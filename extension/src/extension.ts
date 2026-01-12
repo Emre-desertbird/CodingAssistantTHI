@@ -4,17 +4,37 @@ import { togglePreCommitHook, disablePrecommitOnDeactivate } from './bus';
 import { SERVER_BACKEND, LOCAL_BACKEND } from './config';
 
 export async function activate(context: vscode.ExtensionContext) {
-  // Status bar indicator for simple failsafe signaling
+  // Status bar indicator for backend health
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  statusBar.text = 'Coding Assistant: OK';
+  statusBar.text = '$(sync~spin) CAT: Checking...';
   statusBar.tooltip = 'Coding Assistant backend status';
   statusBar.show();
   context.subscriptions.push(statusBar);
 
-  const setHealthy = (ok: boolean) => {
-    statusBar.text = ok ? 'Coding Assistant: OK' : 'Coding Assistant: ERROR';
-    statusBar.color = ok ? undefined : new vscode.ThemeColor('errorForeground');
+  const setHealthy = (ok: boolean, message?: string) => {
+    if (ok) {
+      statusBar.text = '$(check) CAT';
+      statusBar.tooltip = message || 'Backend connected';
+      statusBar.color = undefined;
+      statusBar.backgroundColor = undefined;
+      // Auto-hide after 3 seconds if everything is OK
+      setTimeout(() => {
+        statusBar.hide();
+      }, 3000);
+    } else {
+      statusBar.text = '$(warning) CAT: Backend offline';
+      statusBar.tooltip = message || 'Backend unavailable - extension still works with limited features';
+      statusBar.color = new vscode.ThemeColor('statusBarItem.warningForeground');
+      statusBar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+      statusBar.show();
+    }
   };
+  
+  // Periodic health check to clear error when backend comes back online
+  const healthCheckInterval = setInterval(async () => {
+    await pingBackendsThenSetStatus(setHealthy);
+  }, 30000); // Check every 30 seconds
+  context.subscriptions.push({ dispose: () => clearInterval(healthCheckInterval) });
   // Register the side view provider
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
@@ -43,8 +63,7 @@ export async function activate(context: vscode.ExtensionContext) {
     await togglePreCommitHook(desired, context, context.extensionPath);
     await pingBackendsThenSetStatus(setHealthy);
   } catch (err) {
-    setHealthy(false);
-    vscode.window.showWarningMessage('Coding Assistant: backend error during initialization');
+    setHealthy(false, 'Backend initialization failed - extension working in offline mode');
   }
 
   // Reveal the container so you see the view immediately
@@ -68,7 +87,7 @@ function postToAssistant(message: unknown) {
   lastAssistantWebview?.postMessage(message);
 }
 
-async function pingBackendsThenSetStatus(setHealthy: (ok: boolean) => void) {
+async function pingBackendsThenSetStatus(setHealthy: (ok: boolean, message?: string) => void) {
   // Try server first, then local fallback; treat any success as healthy
   const serverUrl = `${SERVER_BACKEND}/health`;
   const localUrl = `${LOCAL_BACKEND}/health`;
@@ -77,8 +96,16 @@ async function pingBackendsThenSetStatus(setHealthy: (ok: boolean) => void) {
     ping(serverUrl, 1500),
     ping(localUrl, 1500)
   ]);
-  const ok = (s.status === 'fulfilled' && s.value) || (l.status === 'fulfilled' && l.value);
-  setHealthy(ok);
+  const serverOk = s.status === 'fulfilled' && s.value;
+  const localOk = l.status === 'fulfilled' && l.value;
+  const ok = serverOk || localOk;
+  
+  if (ok) {
+    const source = serverOk ? 'server' : 'local';
+    setHealthy(true, `Connected to ${source} backend`);
+  } else {
+    setHealthy(false, 'Backend offline - extension works with limited features (commits still allowed)');
+  }
 }
 
 async function getGitConfigPrecommitState(): Promise<boolean | null> {
