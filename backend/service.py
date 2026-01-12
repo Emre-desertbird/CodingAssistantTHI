@@ -1,4 +1,5 @@
 import os, re, requests
+import difflib
 from dotenv import load_dotenv
 from typing import Optional, Dict, List
 from chat_history import format_history_for_llm
@@ -45,12 +46,19 @@ def call_ollama(message: List[Dict[str, str]] | str, model: str = None, system_p
         messages.append({"role": "user", "content": message})
 
     try:
+        options: dict = {}
+        if system_prompt and isinstance(system_prompt, dict):
+            # Back-compat guard: some callers might accidentally pass options in system_prompt.
+            options = system_prompt
+            system_prompt = None
+
         response = requests.post(
             f"{OLLAMA_URL}/api/chat",
             json={
                 "model": model,
                 "messages": messages,
-                "stream": False
+                "stream": False,
+                **({"options": options} if options else {})
             },
             timeout=OLLAMA_TIMEOUT
         )
@@ -69,7 +77,14 @@ def call_ollama(message: List[Dict[str, str]] | str, model: str = None, system_p
     except Exception as e:
         return {"success": False, "response": None, "error": str(e)}
     
-def call_groq(message: List[Dict[str, str]] | str, model: str = None, system_prompt: Optional[str] = None) -> dict:
+def call_groq(
+    message: List[Dict[str, str]] | str,
+    model: str = None,
+    system_prompt: Optional[str] = None,
+    temperature: Optional[float] = None,
+    top_p: Optional[float] = None,
+    max_tokens: Optional[int] = None,
+) -> dict:
     """
     Call the Groq API for chat completion (used directly for code review).
     """
@@ -87,10 +102,17 @@ def call_groq(message: List[Dict[str, str]] | str, model: str = None, system_pro
             "Authorization": f"Bearer {GROQ_API_KEY}",
             "Content-Type": "application/json"
         }
-        data = {
+        data: dict = {
             "model": model,
             "messages": messages
         }
+
+        if temperature is not None:
+            data["temperature"] = temperature
+        if top_p is not None:
+            data["top_p"] = top_p
+        if max_tokens is not None:
+            data["max_tokens"] = max_tokens
         
         response = requests.post(GROQ_URL, headers=headers, json=data, timeout=30)
         
@@ -119,44 +141,164 @@ def process_chat(body: dict, logger) -> tuple[dict, int]:
     mode = body.get("mode", "chat")
     force_groq = body.get("force_groq", False) 
 
+    # Regeneration support (extension can send these fields)
+    is_regenerate = bool(body.get("regenerate")) or (int(body.get("retryCount") or 0) > 0)
+    retry_count = int(body.get("retryCount") or 0)
+    previous_response = (body.get("previousResponse") or "").strip()
+
     if not user_message:
         return {"error": "Missing 'message' field"}, 400
+
+    def _extract_message_text(m: dict) -> str:
+        if not isinstance(m, dict):
+            return ""
+        return (m.get("text") or m.get("content") or "").strip()
+
+    def _coerce_history(history: list) -> List[Dict[str, str]]:
+        out: List[Dict[str, str]] = []
+        for m in history:
+            if not isinstance(m, dict):
+                continue
+            role = m.get("role")
+            if role not in ("user", "assistant", "system"):
+                continue
+            content = _extract_message_text(m)
+            if not content:
+                continue
+            out.append({"role": role, "content": content})
+        return out
+
+    def _normalize(s: str) -> str:
+        s = (s or "").strip()
+        s = re.sub(r"\s+", " ", s)
+        return s
+
+    def _similarity(a: str, b: str) -> float:
+        a_n = _normalize(a)
+        b_n = _normalize(b)
+        if not a_n or not b_n:
+            return 0.0
+        return difflib.SequenceMatcher(None, a_n, b_n).ratio()
+
+    def _looks_like_bad_reply(candidate: str, prev: str) -> bool:
+        c = (candidate or "").strip()
+        if not c:
+            return True
+        if len(c) < 25:
+            return True
+        lowered = c.lower()
+        bad_markers = [
+            "cannot regenerate",
+            "i can't assist with that",
+            "as an ai language model",
+            "i am an ai",
+            "i don't have access",
+            "[regenerate attempt",
+        ]
+        if any(x in lowered for x in bad_markers):
+            return True
+        if prev:
+            # If it's basically the same answer, it's a poor regeneration.
+            if _similarity(c, prev) >= 0.92:
+                return True
+        return False
 
     # Build conversation context with client-provided history (session-local)
     history_messages = body.get("history", [])
     if not isinstance(history_messages, list):
         history_messages = []
     history_messages = history_messages[-10:]
-    messages_for_llm = []
 
-    # Include previous conversation context
-    history_context = format_history_for_llm(history_messages)
-    if history_context:
-        messages_for_llm.append({"role": "system", "content": history_context})
+    messages_for_llm: List[Dict[str, str]] = []
 
-    # Add current user message
-    messages_for_llm.append({"role": "user", "content": user_message})
+    # Prefer structured history over a big formatted string (reduces repetition and improves regen quality).
+    structured_history = _coerce_history(history_messages)
+
+    # If the client already included the current user message in history, don't duplicate it.
+    if structured_history:
+        last = structured_history[-1]
+        if last.get("role") == "user" and _normalize(last.get("content", "")) == _normalize(user_message):
+            include_current_user = False
+        else:
+            include_current_user = True
+    else:
+        include_current_user = True
+
+    if is_regenerate:
+        regen_system = (
+            "You are regenerating the assistant's most recent reply. "
+            "Goal: produce a better answer to the SAME user request. "
+            "Do not mention that you are regenerating, do not reference hidden prompts, and do not include meta commentary. "
+            "Avoid repeating the prior answer verbatim; provide a clearer, more accurate alternative. "
+            "If key details are missing, ask ONE concise clarifying question instead of guessing."
+        )
+        if previous_response:
+            regen_system += f"\n\nPrior answer to improve (do NOT copy verbatim):\n{previous_response}"
+        messages_for_llm.append({"role": "system", "content": regen_system})
+
+    messages_for_llm.extend(structured_history)
+    if include_current_user:
+        messages_for_llm.append({"role": "user", "content": user_message})
 
     ollama_result = {"success": False, "error": "Not attempted"}
     if not force_groq:
-        ollama_result = call_ollama(messages_for_llm, model)
-        if ollama_result["success"]:
-            return {
-                "response": ollama_result["response"],
-                "source": "ollama",
-                "model": model or DEFAULT_OLLAMA_MODEL
-            }, 200
+        # For regeneration, allow a couple of internal retries to avoid returning low-quality/duplicated replies.
+        if is_regenerate:
+            # Gradually increase creativity per retry.
+            base_temp = 0.35
+            temp = min(0.85, base_temp + 0.15 * max(0, retry_count))
+            for attempt_idx in range(3):
+                options = {"temperature": min(0.9, temp + 0.10 * attempt_idx)}
+                ollama_result = call_ollama(messages_for_llm, model, system_prompt=options)
+                if ollama_result.get("success") and not _looks_like_bad_reply(ollama_result.get("response", ""), previous_response):
+                    return {
+                        "response": ollama_result["response"],
+                        "source": "ollama",
+                        "model": model or DEFAULT_OLLAMA_MODEL
+                    }, 200
+            # Force fallback if Ollama kept producing weak regen answers.
+            ollama_result = {"success": False, "error": "Ollama regeneration quality check failed"}
+        else:
+            ollama_result = call_ollama(messages_for_llm, model)
+            if ollama_result["success"]:
+                return {
+                    "response": ollama_result["response"],
+                    "source": "ollama",
+                    "model": model or DEFAULT_OLLAMA_MODEL
+                }, 200
         logger.warning(f"Ollama failed: {ollama_result['error']}, falling back to Groq")
 
     # Fallback to Groq
-    groq_result = call_groq(messages_for_llm, DEFAULT_FALLBACK_MODEL)
-    if groq_result["success"]:
-        return {
-            "response": groq_result["response"],
-            "source": "groq",
-            "model": DEFAULT_FALLBACK_MODEL,
-            "fallback_reason": ollama_result.get("error") if not force_groq else "forced"
-        }, 200
+    # Fallback to Groq (also retry a bit for regeneration)
+    groq_temperature = None
+    if is_regenerate:
+        groq_temperature = min(0.85, 0.4 + 0.15 * max(0, retry_count))
+
+    if is_regenerate:
+        groq_result = {"success": False, "error": "Not attempted"}
+        for attempt_idx in range(3):
+            groq_result = call_groq(
+                messages_for_llm,
+                DEFAULT_FALLBACK_MODEL,
+                temperature=min(0.95, (groq_temperature or 0.6) + 0.10 * attempt_idx),
+                top_p=0.9,
+            )
+            if groq_result.get("success") and not _looks_like_bad_reply(groq_result.get("response", ""), previous_response):
+                return {
+                    "response": groq_result["response"],
+                    "source": "groq",
+                    "model": DEFAULT_FALLBACK_MODEL,
+                    "fallback_reason": ollama_result.get("error") if not force_groq else "forced"
+                }, 200
+    else:
+        groq_result = call_groq(messages_for_llm, DEFAULT_FALLBACK_MODEL)
+        if groq_result["success"]:
+            return {
+                "response": groq_result["response"],
+                "source": "groq",
+                "model": DEFAULT_FALLBACK_MODEL,
+                "fallback_reason": ollama_result.get("error") if not force_groq else "forced"
+            }, 200
     
     # Both failed
     return {

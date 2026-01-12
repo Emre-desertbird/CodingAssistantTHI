@@ -602,13 +602,25 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         // Nudge the model to produce a different answer
         const prevPayload = entry.payload || {};
         const attempt = (prevPayload.retryCount ?? 0) + 1;
+        const previousAssistantMsg =
+          [...visibleHistory]
+            .reverse()
+            .find((m) => m.role === 'assistant' && m.triggeredByMessageId === userId)?.text ??
+          '';
+
+        const prevHistory = Array.isArray(prevPayload.history) ? prevPayload.history : [];
+        // Exclude the assistant message we are regenerating so the LLM doesn't anchor too hard.
+        const filteredHistory = prevHistory.filter(
+          (m: any) => !(m?.role === 'assistant' && m?.triggeredByMessageId === userId)
+        );
+
         const regenPayload = {
           ...prevPayload,
+          history: filteredHistory,
           retryCount: attempt,
+          regenerate: true,
+          previousResponse: previousAssistantMsg,
         } as any;
-        if (typeof prevPayload.message === 'string') {
-          regenPayload.message = `${prevPayload.message}\n\n[Regenerate attempt #${attempt}: provide an alternative answer or approach; avoid repeating prior wording.]`;
-        }
 
         try {
           const res = await fetch(url, {
