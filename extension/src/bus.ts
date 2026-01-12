@@ -126,12 +126,22 @@ export async function disablePrecommitOnDeactivate(ctx: vscode.ExtensionContext)
   if (!workspaceRoot) return;
   const gitRoot = await findGitRoot(workspaceRoot);
   if (!gitRoot) return;
-  const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
+  
+  // Remove marker file to signal extension is inactive
+  // Hook script will detect this and allow commits automatically
   const markerPath = path.join(ctx.globalStorageUri.fsPath, MARKER_FILE);
-  await disableManagedHook({ hookPath, markerPath });
-  try { await fs.promises.unlink(markerPath); } catch {}
-  // Do not change user's saved preference in workspaceState or repo config here.
-  // We only remove the hook temporarily; activation restores based on last choice.
+  try { 
+    await fs.promises.unlink(markerPath); 
+    console.log('[CAT] Removed marker file - hook will allow commits while extension is inactive');
+  } catch (e) {
+    console.log('[CAT] Could not remove marker file:', e);
+  }
+  
+  // Do NOT remove the hook file itself - just remove the marker
+  // This way:
+  // 1. Commits are allowed when extension is inactive (no marker)
+  // 2. Hook reactivates automatically when extension starts (marker restored)
+  // 3. User's preference (git config) is preserved
 }
 
 function getWorkspaceRoot(): string | undefined {
@@ -212,33 +222,39 @@ async function getHookScriptFromBackend(rootPath: string): Promise<string> {
   const serverUrl = `${SERVER_BACKEND}/get-hook-script`;
   const localUrl = `${LOCAL_BACKEND}/get-hook-script`;
   const defaultMinimal = `#!/bin/sh\n${HOOK_HEADER}\n\n# Minimal fallback: respect repo config and allow commits when backend unreachable\nGIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)\n[ -z \"$GIT_ROOT\" ] && exit 0\nHOOK_ENABLED=$(git config --file \"$GIT_ROOT/.git/config\" --get cat.precommit-enabled 2>/dev/null)\n[ \"$HOOK_ENABLED\" != \"true\" ] && exit 0\necho \"[HOOK] Backend-provided script unavailable; allowing commit\" >&2\nexit 0\n`;
-  let hookResponse: any = null;
+  
+  let hookScript: string | null = null;
+  
+  // Try server backend first
   try {
-    const resp = await fetch(serverUrl);
-    if (resp.ok) hookResponse = await resp.json();
-  } catch {}
-  if (!hookResponse) {
-    try {
-      const resp2 = await fetch(localUrl);
-      if (resp2.ok) hookResponse = await resp2.json();
-    } catch {}
+    const resp = await fetch(serverUrl, { signal: AbortSignal.timeout(3000) });
+    if (resp.ok) {
+      const text = await resp.text();
+      if (text && text.includes(HOOK_HEADER)) {
+        hookScript = text;
+      }
+    }
+  } catch (e) {
+    console.log(`Server backend unavailable: ${e}`);
   }
-  // Only block commit if actionable issues are present
-  if (hookResponse && hookResponse.status === 'FAILED' && Array.isArray(hookResponse.issues) && (hookResponse.issues as any[]).length > 0) {
-    // Check if issues are just generic summaries or contain actionable suggestions/errors
-    const actionable = (hookResponse.issues as any[]).some((issue: any) => issue && typeof issue === 'string' && issue.trim() && !/^This code snippet|^Example Usage|^Security Considerations/.test(issue));
-    if (actionable) {
-      // Post issues to CAT chat (visibleHistory)
-      try {
-        const vscode = require('vscode');
-        vscode.window.showErrorMessage('[Pre-commit] Critical issues found. See CAT chat for details.');
-        // Optionally, push to visibleHistory if accessible
-      } catch {}
-      return `#!/bin/sh\n${HOOK_HEADER}\necho \"[HOOK] Blocking commit due to critical issues in extension/src/view.ts\" >&2\nexit 1\n`;
+  
+  // Try local backend if server failed
+  if (!hookScript) {
+    try {
+      const resp2 = await fetch(localUrl, { signal: AbortSignal.timeout(3000) });
+      if (resp2.ok) {
+        const text = await resp2.text();
+        if (text && text.includes(HOOK_HEADER)) {
+          hookScript = text;
+        }
+      }
+    } catch (e) {
+      console.log(`Local backend unavailable: ${e}`);
     }
   }
-  // If only generic info or no actionable issues, allow commit
-  return defaultMinimal;
+  
+  // Return the fetched script or fallback to minimal
+  return hookScript || defaultMinimal;
 }
 
 async function fileExists(p: string): Promise<boolean> {

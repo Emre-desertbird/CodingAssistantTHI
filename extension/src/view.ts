@@ -234,6 +234,37 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
             }
       if (!msg || !msg.type) return;
 
+      // Handle thinking cancellation - remove from history
+      if (msg.type === 'cancel-thinking') {
+        const { userMessageId } = msg;
+        if (userMessageId) {
+          // Remove the user message and any associated assistant response from history
+          const userIdx = visibleHistory.findIndex((m) => m.id === userMessageId);
+          if (userIdx !== -1) {
+            visibleHistory.splice(userIdx, 1);
+          }
+          const assistantIdx = visibleHistory.findIndex(
+            (m) => m.role === 'assistant' && m.triggeredByMessageId === userMessageId
+          );
+          if (assistantIdx !== -1) {
+            visibleHistory.splice(assistantIdx, 1);
+          }
+          
+          // Also remove from context history
+          const ctxUserIdx = contextHistory.findIndex((m) => m.id === userMessageId);
+          if (ctxUserIdx !== -1) {
+            contextHistory.splice(ctxUserIdx, 1);
+          }
+          const ctxAssistantIdx = contextHistory.findIndex(
+            (m) => m.role === 'assistant' && m.triggeredByMessageId === userMessageId
+          );
+          if (ctxAssistantIdx !== -1) {
+            contextHistory.splice(ctxAssistantIdx, 1);
+          }
+        }
+        return;
+      }
+
       // 0) Load chat history from backend
       if (msg.type === 'load-history-request') {
         const history = visibleHistory.slice(-HISTORY_LIMIT);
@@ -303,16 +334,26 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
               }
             });
           } else if (data.status === 'NEEDS_FIXES' && data.fixes) {
-            // Store fixes for apply/deny actions
-            for (const fix of data.fixes) {
-              const fixId = `fix-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-              suggestionStore.set(fixId, {
+            // Create stable fix IDs based on documentUri + line number
+            const fixesWithIds = data.fixes.map((fix: any) => {
+              const stableFixId = `fix-${documentUri}-line-${fix.line}`;
+              
+              // Store fix with stable ID
+              suggestionStore.set(stableFixId, {
                 documentUri,
                 lineNumber: fix.line - 1, // Convert to 0-indexed
                 replacement: fix.fix,
-                originalCode: undefined // Will be set by the UI if needed
+                originalCode: undefined
               });
-            }
+
+              return {
+                id: stableFixId,
+                line: fix.line,
+                type: fix.type,
+                why: fix.why,
+                fix: fix.fix
+              };
+            });
 
             // Send fixes to UI with proper formatting
             const source = data.source || 'unknown';
@@ -321,15 +362,9 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
 
             webview.postMessage({
               type: 'manual-review-response',
-              fixes: data.fixes.map((fix: any, idx: number) => ({
-                id: Array.from(suggestionStore.keys())[idx],
-                line: fix.line,
-                type: fix.type,
-                why: fix.why,
-                fix: fix.fix
-              })),
+              fixes: fixesWithIds,
               sourceInfo: sourceInfo,
-              fixCount: data.fixes.length
+              fixCount: fixesWithIds.length
             });
           } else if (data.error) {
             webview.postMessage({
@@ -567,13 +602,25 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
         // Nudge the model to produce a different answer
         const prevPayload = entry.payload || {};
         const attempt = (prevPayload.retryCount ?? 0) + 1;
+        const previousAssistantMsg =
+          [...visibleHistory]
+            .reverse()
+            .find((m) => m.role === 'assistant' && m.triggeredByMessageId === userId)?.text ??
+          '';
+
+        const prevHistory = Array.isArray(prevPayload.history) ? prevPayload.history : [];
+        // Exclude the assistant message we are regenerating so the LLM doesn't anchor too hard.
+        const filteredHistory = prevHistory.filter(
+          (m: any) => !(m?.role === 'assistant' && m?.triggeredByMessageId === userId)
+        );
+
         const regenPayload = {
           ...prevPayload,
+          history: filteredHistory,
           retryCount: attempt,
+          regenerate: true,
+          previousResponse: previousAssistantMsg,
         } as any;
-        if (typeof prevPayload.message === 'string') {
-          regenPayload.message = `${prevPayload.message}\n\n[Regenerate attempt #${attempt}: provide an alternative answer or approach; avoid repeating prior wording.]`;
-        }
 
         try {
           const res = await fetch(url, {
@@ -925,7 +972,27 @@ async function forwardPrecommitStatusIfExists(statusFile: string, webview: vscod
       if (data.status === 'OK') {
         webview.postMessage({ type: 'precommit-complete', status: 'success', message: 'Review OK', warnings: data.warnings || [] });
       } else if (data.status === 'FAILED') {
-        webview.postMessage({ type: 'precommit-complete', status: 'failed', issues: data.issues || [], message: 'Issues found', warnings: data.warnings || [] });
+        // Include file path for opening the file with issues
+        const filePath = data.file_path || null;
+        webview.postMessage({ 
+          type: 'precommit-complete', 
+          status: 'failed', 
+          issues: data.issues || [], 
+          message: 'Issues found', 
+          warnings: data.warnings || [],
+          filePath: filePath  // Include file path so UI can offer to open it
+        });
+        
+        // Optionally open the file with issues automatically
+        if (filePath && vscode.workspace.workspaceFolders) {
+          const fullPath = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, filePath);
+          try {
+            const doc = await vscode.workspace.openTextDocument(fullPath);
+            await vscode.window.showTextDocument(doc, { preview: false });
+          } catch (e) {
+            console.log(`Could not open file ${fullPath}:`, e);
+          }
+        }
       }
     }
   } catch {
