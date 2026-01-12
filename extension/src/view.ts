@@ -475,50 +475,40 @@ export class AssistantViewProvider implements vscode.WebviewViewProvider {
             }
           }
 
-          if (currentStatus === 'offline') {
-            // Both backends failed - show user-friendly error
-            const errorRaw = (e as Error)?.message || 'Connection failed';
-            const timestamp = new Date().toISOString();
-            
-            // Explain error type more clearly
-            let errorExplanation: string;
-            if (errorRaw === 'Timeout') {
-              errorExplanation = 'Request timed out - backend did not respond within 3 seconds';
-            } else if (errorRaw.includes('fetch') || errorRaw.includes('Failed')) {
-              errorExplanation = 'Network connection failed - unable to reach backend server';
-            } else {
-              errorExplanation = errorRaw;
-            }
-            
-            const warningMessage = 
-              `❌ CAT Backend Unavailable\n\n` +
-              `Connection Error: ${errorExplanation}\n` +
-              `Timestamp: ${timestamp}\n\n` +
-              `Please try:\n` +
-              `  1. Connect to THI VPN if not already connected\n` +
-              `  2. Click the refresh button to retry\n` +
-              `  3. Check your internet connection\n\n` +
-              `Developers: Run 'py app.py' in backend/ directory\n\n` +
-              `If the problem persists, contact:\n` +
-              `Raviteja.Boddu@thi.de with this error message.`;
-
-            webview.postMessage({
-              type: 'models-loaded',
-              models: [],
-              source: 'error',
-              default: '',
-              warning: warningMessage
-            });
+          // Show error regardless of which backend is available
+          // Groq fallback will be handled by the backend if local backend is running
+          const errorRaw = (e as Error)?.message || 'Connection failed';
+          const timestamp = new Date().toISOString();
+          
+          // Explain error type more clearly
+          let errorExplanation: string;
+          if (errorRaw === 'Timeout') {
+            errorExplanation = 'Request timed out - backend did not respond within 3 seconds';
+          } else if (errorRaw.includes('fetch') || errorRaw.includes('Failed')) {
+            errorExplanation = 'Network connection failed - unable to reach backend server';
           } else {
-            // Only server failed, local is working - fallback to Qwen via Groq
-            webview.postMessage({
-              type: 'models-loaded',
-              models: [{ name: 'qwen/qwen3-32b', parameter_size: 'via Groq' }],
-              source: 'groq',
-              default: 'qwen/qwen3-32b',
-              warning: 'Server backend unavailable. Using Qwen via Groq API (Ollama only available on Kubernetes cluster). Click refresh to retry.'
-            });
+            errorExplanation = errorRaw;
           }
+          
+          const warningMessage = 
+            `❌ CAT Backend Unavailable\n\n` +
+            `Connection Error: ${errorExplanation}\n` +
+            `Timestamp: ${timestamp}\n\n` +
+            `Please try:\n` +
+            `  1. Connect to THI VPN if not already connected\n` +
+            `  2. Click the refresh button to retry\n` +
+            `  3. Check your internet connection\n\n` +
+            `Developers: Run 'py app.py' in backend/ directory\n\n` +
+            `If the problem persists, contact:\n` +
+            `Raviteja.Boddu@thi.de with this error message.`;
+
+          webview.postMessage({
+            type: 'models-loaded',
+            models: [],
+            source: 'error',
+            default: '',
+            warning: warningMessage
+          });
         }
         return;
       }
