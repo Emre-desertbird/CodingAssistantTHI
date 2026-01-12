@@ -593,8 +593,14 @@ function isLastAssistantMessage(msgId: string): boolean {
 </script>
 
 <template>
-  <div class="chat-card card" lang="en" style="height:100%; box-sizing:border-box; display:flex; flex-direction:column;">
+  <div class="chat-card card" lang="en" style="height:100%; box-sizing:border-box; display:flex; flex-direction:column; position:relative;">
     <div ref="chatWindowRef" class="chat-window">
+      <!-- Floating trash button overlay -->
+      <button class="clear-chat-overlay-btn" @click="clearChat" title="Clear chat history" aria-label="Clear chat history">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M2 4h12M5 4V2.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V4M3 4h10v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4Z" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
       <div v-for="m in messages" :key="m.id" class="chat-row" :class="m.role">
         <!-- Assistant: bubble left, no icon -->
 <div v-if="m.role==='assistant'" class="row-inner assistant">
@@ -663,10 +669,11 @@ function isLastAssistantMessage(msgId: string): boolean {
     <div class="chat-composer">
       <div class="toolbar-row">
         <div class="toolbar-left">
-          <button class="clear-btn" @click="clearChat">Clear Chat</button>
-        </div>
-        <div class="toolbar-center">
-          <button class="review-btn" @click="manualReview" :disabled="reviewing" :class="{reviewing}">
+          <button class="review-btn-outlined" @click="manualReview" :disabled="reviewing" :class="{reviewing}" title="Review the current open file for critical issues (security, infinite loops, crashes)" aria-label="Review Code">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="margin-right:4px;">
+              <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Z" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M8 5v4M8 12h.01" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
             <span v-if="!reviewing">Review Code</span>
             <span v-else>Reviewing...</span>
           </button>
@@ -727,7 +734,12 @@ function isLastAssistantMessage(msgId: string): boolean {
 
 <style scoped>
  .chat-card { display:flex; flex-direction:column; height:100%; margin:0 -8px; background:transparent; border:none; box-shadow:none; padding:0;}
- .chat-window { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:10px 10px; display:flex; flex-direction:column; gap:10px; min-height:0; box-sizing:border-box }
+ 
+ /* Floating trash button overlay on chat window */
+ .clear-chat-overlay-btn { position:fixed; width:24px; height:24px; border-radius:4px; background:rgba(0,0,0,0.5); color:var(--vscode-icon-foreground, var(--vscode-editor-foreground)); border:1px solid rgba(255,255,255,0.12); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.15s; flex-shrink:0; z-index:10; top:10px; right:8px; }
+ .clear-chat-overlay-btn:hover { background:rgba(0,0,0,0.7); border-color:rgba(255,255,255,0.25); transform:scale(1.08); }
+ .clear-chat-overlay-btn:active { background:rgba(0,0,0,0.8); }
+ .chat-window { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:10px 6px 10px 10px; display:flex; flex-direction:column; gap:10px; min-height:0; box-sizing:border-box; scrollbar-width:thin; scrollbar-gutter:stable; }
 
 .model-selector-row { display:flex; align-items:center; gap:6px; padding:6px 8px; border-bottom:1px solid var(--vscode-panel-border); }
 .model-dropdown { flex:1; min-width:0; }
@@ -766,23 +778,25 @@ function isLastAssistantMessage(msgId: string): boolean {
 .text :deep(blockquote) { background: rgba(0,0,0,0.18); border-left: 4px solid rgba(255,255,255,0.25); padding:8px 10px; margin:8px 0; border-radius:8px; }
 .text :deep(ul), .text :deep(ol) { padding-left: 20px; }
 
-.chat-composer { flex:0 0 auto; display:flex; flex-direction:column; gap:6px; padding:8px 0; border-top:1px solid rgba(255,255,255,0.04); background:var(--vscode-editor-background); }
-.toolbar-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:2px; position:relative; width:100%; }
-.toolbar-left { flex:1; display:flex; justify-content:flex-start; }
-.toolbar-center { flex:1; display:flex; justify-content:center; }
-.toolbar-right { flex:1; display:flex; justify-content:flex-end; }
+.chat-composer { flex:0 0 auto; display:flex; flex-direction:column; gap:6px; padding:8px 0; border-top:1px solid rgba(255,255,255,0.04); background:var(--vscode-editor-background); overflow:hidden; }
+.toolbar-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; position:relative; width:100%; box-sizing:border-box; margin-bottom:0; }
+.toolbar-left { flex:0 0 auto; display:flex; align-items:center; gap:6px; }
+.toolbar-right { flex:1 0 auto; display:flex; justify-content:flex-end; align-items:center; gap:6px; }
 .clear-btn { background:rgba(255,255,255,0.07); color:var(--vscode-editor-foreground); border:1px solid rgba(255,255,255,0.18); padding:4px 10px; border-radius:4px; font-size:12px; cursor:pointer; font-family:inherit; font-weight:500; transition:background 0.15s; }
 .clear-btn:hover { background:rgba(255,255,255,0.12); }
 .review-btn { background:linear-gradient(135deg, rgba(100,200,255,0.25), rgba(100,200,255,0.15)); color:var(--vscode-editor-foreground); border:1px solid rgba(100,200,255,0.45); padding:4px 10px; border-radius:4px; font-size:12px; cursor:pointer; font-weight:500; transition:background 0.15s; font-family:inherit; }
 .review-btn:hover:not(:disabled) { background:linear-gradient(135deg, rgba(100,200,255,0.35), rgba(100,200,255,0.20)); }
 .review-btn:disabled { opacity:0.6; cursor:not-allowed; }
 .review-btn.reviewing { animation:pulse 1.5s ease-in-out infinite; }
-@keyframes pulse { 0%, 100% { opacity:1; } 50% { opacity:0.6; } }
-.precommit-toggle-group { display:flex; align-items:center; gap:2px; }
+.review-btn-outlined { background:transparent; color:var(--vscode-editor-foreground); border:1px solid rgba(255,255,255,0.18); padding:4px 10px; border-radius:4px; font-size:12px; cursor:pointer; font-weight:500; transition:all 0.15s; font-family:inherit; display:flex; align-items:center; justify-content:center; white-space:nowrap; flex-shrink:0; }
+.review-btn-outlined:hover:not(:disabled) { border-color:rgba(255,255,255,0.35); background:rgba(255,255,255,0.06); }
+.review-btn-outlined:disabled { opacity:0.6; cursor:not-allowed; }
+.review-btn-outlined.reviewing { animation:pulse 1.5s ease-in-out infinite; }
+.precommit-toggle-group { display:flex; align-items:center; gap:4px; flex-shrink:0; }
 .precommit-toggle-compact { width:22px; height:22px; border-radius:4px; border:1px solid var(--vscode-panel-border); background:var(--vscode-editor-background); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background 0.15s, border 0.15s; font-size:12px; padding:0; }
 .precommit-toggle-compact.on { background:linear-gradient(135deg, rgba(100,255,160,0.18), rgba(60,200,140,0.10)); border-color:rgba(100,255,160,0.45); }
 .toggle-indicator { font-size:12px; color:var(--vscode-editor-foreground); line-height:1; }
-.precommit-label-compact { color:var(--vscode-editor-foreground); font-size:12px; font-weight:500; margin-left:6px; font-family:inherit; }
+.precommit-label-compact { color:var(--vscode-editor-foreground); font-size:12px; font-weight:500; font-family:inherit; white-space:nowrap; }
 .composer-wrapper { display:flex; flex-direction:column; gap:6px; }
 .composer-input-row { display:block; }
 .composer-controls-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
@@ -894,4 +908,6 @@ function isLastAssistantMessage(msgId: string): boolean {
 .bottom-actions { display:flex; gap:5px; margin-top:6px; align-items:center; }
 .regenerate-btn { padding:4px 10px; border-radius:4px; font-size:12px; font-weight:500; cursor:pointer; border:1px solid rgba(255,255,255,0.12); transition:background 0.15s; background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.6); flex-shrink:0; font-family:inherit; }
 .regenerate-btn:hover { background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.9); }
+
+@keyframes pulse { 0%, 100% { opacity:1; } 50% { opacity:0.6; } }
 </style>
