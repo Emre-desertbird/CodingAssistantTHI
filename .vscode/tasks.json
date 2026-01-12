@@ -1,0 +1,29 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"type": "npm",
+			"script": "build",
+			"label": "npm: build (extension)",
+			"path": "extension",
+			"group": "build",
+			"problemMatcher": []
+		},
+		{
+			"label": "backend: check GROQ_API_KEY",
+			"type": "shell",
+			"command": "${workspaceFolder}/backend/venv/Scripts/python.exe",
+			"args": [
+				"backend/check_api_key.py"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "none",
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": false
+			}
+		}
+	]
+}
