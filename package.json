@@ -1,6 +1,6 @@
 {
   "name": "thi-coding-assistant",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "AI-powered VS Code extension",
   "scripts": {
     "install:all": "npm install && cd extension && npm install && cd ..",
