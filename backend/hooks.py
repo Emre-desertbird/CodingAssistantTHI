@@ -68,23 +68,44 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 for FILE in $STAGED_FILES; do
+  # Skip generated files, minified files, and common binary/data files
+  case "$FILE" in
+    *.min.js|*.min.css|*.map|*.lock|*.log|*.pyc|*.pyo|*.exe|*.dll|*.so|*.dylib|*.bin|*.dat|*.sqlite|*.db)
+      echo "[HOOK] Skipping generated/binary file: $FILE" >&2
+      continue
+      ;;
+    *node_modules/*|*venv/*|*.venv/*|*__pycache__/*|*dist/*|*build/*|*.git/*|*media/assets/*)
+      echo "[HOOK] Skipping dependency/build file: $FILE" >&2
+      continue
+      ;;
+  esac
+  
   echo "[HOOK] Reviewing: $FILE" >&2
   
   # Update status: reviewing file
-  echo "{\\"event\\":\\"reviewing\\",\\"file\\":\\"$FILE\\",\\"message\\":\\"Analyzing code...\\"}" > "$STATUS_FILE"
+  echo "{\"event\":\"reviewing\",\"file\":\"$FILE\",\"message\":\"Analyzing code...\"}" > "$STATUS_FILE"
   
   CONTENT=$(git show ":$FILE" 2>/dev/null)
   if [ -z "$CONTENT" ]; then
     echo "[HOOK] Warning: Could not read staged content for $FILE" >&2
     continue
   fi
+  
+  # Check file size (skip files larger than 100KB)
+  CONTENT_SIZE=$(printf '%s' "$CONTENT" | wc -c)
+  if [ "$CONTENT_SIZE" -gt 102400 ]; then
+    echo "[HOOK] Skipping large file (${CONTENT_SIZE} bytes): $FILE" >&2
+    echo "{\"event\":\"file_skipped\",\"file\":\"$FILE\",\"reason\":\"File too large (${CONTENT_SIZE} bytes)\"}" > "$STATUS_FILE"
+    continue
+  fi
+  
   # Encode content as base64 (Windows compatible)
   CONTENT_B64=$(printf '%s' "$CONTENT" | base64 -w 0 2>/dev/null || printf '%s' "$CONTENT" | base64 | tr -d '\\r\\n')
   FILE_ESC=$(printf '%s' "$FILE" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g')
   
   # Build JSON payload and pipe to curl (avoids shell quoting issues)
   PAYLOAD="{\\"code_b64\\":\\"$CONTENT_B64\\",\\"path\\":\\"$FILE_ESC\\"}"
-  echo "$PAYLOAD" | curl -s -w "\\n%{http_code}" -X POST "$SERVER_BACKEND" -H "Content-Type: application/json" -d @- --connect-timeout 5 --max-time 45 > /tmp/precommit_resp_$$ 2>&1
+  echo "$PAYLOAD" | curl -s -w "\\n%{http_code}" -X POST "$SERVER_BACKEND" -H "Content-Type: application/json" -d @- --connect-timeout 5 --max-time 60 > /tmp/precommit_resp_$$ 2>&1
   RESP=$(cat /tmp/precommit_resp_$$)
   rm -f /tmp/precommit_resp_$$
   CODE=$(echo "$RESP" | tail -n1)
@@ -92,7 +113,7 @@ for FILE in $STAGED_FILES; do
 
   if [ "$CODE" != "200" ]; then
     echo "[HOOK] Server backend unavailable, trying local..." >&2
-    echo "$PAYLOAD" | curl -s -w "\\n%{http_code}" -X POST "$LOCAL_BACKEND" -H "Content-Type: application/json" -d @- --connect-timeout 5 --max-time 45 > /tmp/precommit_resp_$$ 2>&1
+    echo "$PAYLOAD" | curl -s -w "\\n%{http_code}" -X POST "$LOCAL_BACKEND" -H "Content-Type: application/json" -d @- --connect-timeout 5 --max-time 60 > /tmp/precommit_resp_$$ 2>&1
     RESP=$(cat /tmp/precommit_resp_$$)
     rm -f /tmp/precommit_resp_$$
     CODE=$(echo "$RESP" | tail -n1)
@@ -101,7 +122,8 @@ for FILE in $STAGED_FILES; do
 
   if [ "$CODE" != "200" ]; then
     echo "[HOOK] Warning: Backend unavailable (HTTP $CODE). Allowing commit." >&2
-    echo "{\\"status\\":\\"OK\\",\\"warnings\\":[\\"Backend unavailable (HTTP $CODE); allowing commit\\"]}" > "$STATUS_FILE"
+    echo "[HOOK] Tip: If you want to disable pre-commit checks, toggle it off in the VS Code extension." >&2
+    echo "{\"status\":\"OK\",\"warnings\":[\"Backend unavailable (HTTP $CODE); allowing commit. Backend may be down or extension may not be running.\"]}" > "$STATUS_FILE"
     exit 0
   fi
 
@@ -109,8 +131,18 @@ for FILE in $STAGED_FILES; do
   if [ $? -eq 0 ]; then
     echo "[HOOK] Blocking commit due to critical issues in $FILE" >&2
     echo "$BODY" >&2
-    # Update status with failure details
-    printf "%s" "$BODY" > "$STATUS_FILE"
+    
+    # Provide helpful suggestions
+    echo "" >&2
+    echo "=== HOW TO FIX ===" >&2
+    echo "1. Fix the issues manually in your editor" >&2
+    echo "2. Use VS Code extension: Open the Coding Assistant chat panel to see actionable fixes" >&2
+    echo "3. To commit anyway: git commit --no-verify (NOT recommended)" >&2
+    echo "4. To disable pre-commit checks: Toggle off in VS Code extension" >&2
+    echo "" >&2
+    
+    # Update status with failure details AND file path for UI to open
+    printf "%s" "$BODY" | sed "s/}/,\\"file_path\\":\\"$FILE_ESC\\"}/" > "$STATUS_FILE"
     exit 1
   fi
   

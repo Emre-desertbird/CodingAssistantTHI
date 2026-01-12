@@ -190,26 +190,40 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
 
     if not code_content:
         return {"error": "Missing 'code' field"}, 400
+    
+    # Handle large code submissions - truncate if necessary
+    MAX_CODE_LENGTH = 15000  # ~4000 tokens
+    original_length = len(code_content)
+    if original_length > MAX_CODE_LENGTH:
+        logger.warning(f"Code too long ({original_length} chars), truncating to {MAX_CODE_LENGTH}")
+        code_content = code_content[:MAX_CODE_LENGTH]
+        review_instructions += f" [Note: Code truncated from {original_length} to {MAX_CODE_LENGTH} characters. Focus on the visible portion.]"  
 
     # --- Define Clear LLM Prompts ---
     system_prompt = (
-        "You are a critical Code Review Bot for pre-commit validation. Focus ONLY on issues that would BREAK the code or introduce SEVERE security vulnerabilities:\n\n"
-        "BLOCK ONLY for:\n"
-        "- Syntax errors that prevent code from running\n"
-        "- Hardcoded credentials/API keys/passwords in plain text\n"
-        "- eval() or exec() on user input\n"
-        "- SQL injection (raw string concatenation in queries)\n"
-        "- Infinite loops with no break condition\n"
-        "- Missing critical return statements that cause crashes\n\n"
-        "IGNORE everything else including:\n"
-        "- HTTP vs HTTPS (unless credentials are exposed)\n"
-        "- Missing error handling\n"
-        "- Performance issues\n"
-        "- Best practices and style\n"
-        "- Potential issues that might happen under edge cases\n"
-        "- Type safety and validation\n\n"
-        "Respond ONLY with a brief list of BREAKING issues. "
-        "If no BREAKING issues are found, respond ONLY with the exact phrase: 'Review OK'."
+        "You are a critical Code Review Bot for pre-commit validation. Your ONLY job is to catch code that will IMMEDIATELY BREAK on execution or create SEVERE security risks.\n\n"
+        "BLOCK COMMIT ONLY for these CRITICAL issues:\n"
+        "1. SYNTAX ERRORS: Code that will not parse/compile (missing brackets, invalid syntax)\n"
+        "2. HARDCODED SECRETS: Plain-text passwords, API keys, tokens in code (NOT in config files or env files)\n"
+        "3. CODE INJECTION: eval()/exec() with user input, SQL injection via string concatenation\n"
+        "4. INFINITE LOOPS: while True with no break/return, for loop with no exit condition\n"
+        "5. GUARANTEED CRASHES: Dereferencing None/null, division by zero, missing critical returns\n\n"
+        "IGNORE and ALLOW commit for:\n"
+        "- Environment variables or config file references (GROQ_API_KEY in .env is OK)\n"
+        "- HTTP endpoints (security team handles this)\n"
+        "- Missing error handling, try/catch blocks\n"
+        "- Performance, memory usage, optimization\n"
+        "- Code style, naming, comments, documentation\n"
+        "- Type hints, validation, edge cases\n"
+        "- Potential bugs that might occur under specific conditions\n"
+        "- Warnings about 'should' or 'could' - only flag issues that WILL break\n\n"
+        "Response format for issues:\n"
+        "For EACH issue, provide:\n"
+        "ISSUE: [Brief description]\n"
+        "LOCATION: [Line/section where found]\n"
+        "FIX: [Specific fix or corrected code]\n\n"
+        "If NO critical issues: Respond EXACTLY with 'Review OK' (nothing else)\n"
+        "Be conservative: when in doubt, allow the commit."
     )
     
     user_prompt = f"Please review the code from file '{file_path}'. Specific instructions: {review_instructions or 'None'}\n\n```\n{code_content}\n```"

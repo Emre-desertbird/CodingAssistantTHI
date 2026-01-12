@@ -25,9 +25,20 @@ export async function activate(context: vscode.ExtensionContext) {
 
   // Register a second sidebar view for chat-only UI (separate, draggable/minimizable)
 
-  // Restore pre-commit toggle from workspace state (default: enabled)
+  // Restore pre-commit toggle - sync from git config first (source of truth)
   const saved = context.workspaceState.get<boolean>('precommit.enabled');
-  const desired = saved === undefined ? true : saved;
+  const gitConfigEnabled = await getGitConfigPrecommitState();
+  
+  // Priority: git config > workspaceState > default (true)
+  let desired: boolean;
+  if (gitConfigEnabled !== null) {
+    desired = gitConfigEnabled;
+    // Sync workspaceState to match git config
+    await context.workspaceState.update('precommit.enabled', gitConfigEnabled);
+  } else {
+    desired = saved === undefined ? true : saved;
+  }
+  
   try {
     await togglePreCommitHook(desired, context, context.extensionPath);
     await pingBackendsThenSetStatus(setHealthy);
@@ -68,6 +79,27 @@ async function pingBackendsThenSetStatus(setHealthy: (ok: boolean) => void) {
   ]);
   const ok = (s.status === 'fulfilled' && s.value) || (l.status === 'fulfilled' && l.value);
   setHealthy(ok);
+}
+
+async function getGitConfigPrecommitState(): Promise<boolean | null> {
+  // Check if git config has pre-commit state set
+  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspaceRoot) return null;
+  
+  try {
+    const cp = require('child_process');
+    const result = cp.execSync('git config --get cat.precommit-enabled', { 
+      cwd: workspaceRoot,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'ignore']
+    });
+    const value = result.trim();
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return null;
+  } catch {
+    return null; // Config not set
+  }
 }
 
 async function ping(url: string, timeoutMs = 1500): Promise<boolean> {

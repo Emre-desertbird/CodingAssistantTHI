@@ -929,7 +929,27 @@ async function forwardPrecommitStatusIfExists(statusFile: string, webview: vscod
       if (data.status === 'OK') {
         webview.postMessage({ type: 'precommit-complete', status: 'success', message: 'Review OK', warnings: data.warnings || [] });
       } else if (data.status === 'FAILED') {
-        webview.postMessage({ type: 'precommit-complete', status: 'failed', issues: data.issues || [], message: 'Issues found', warnings: data.warnings || [] });
+        // Include file path for opening the file with issues
+        const filePath = data.file_path || null;
+        webview.postMessage({ 
+          type: 'precommit-complete', 
+          status: 'failed', 
+          issues: data.issues || [], 
+          message: 'Issues found', 
+          warnings: data.warnings || [],
+          filePath: filePath  // Include file path so UI can offer to open it
+        });
+        
+        // Optionally open the file with issues automatically
+        if (filePath && vscode.workspace.workspaceFolders) {
+          const fullPath = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, filePath);
+          try {
+            const doc = await vscode.workspace.openTextDocument(fullPath);
+            await vscode.window.showTextDocument(doc, { preview: false });
+          } catch (e) {
+            console.log(`Could not open file ${fullPath}:`, e);
+          }
+        }
       }
     }
   } catch {

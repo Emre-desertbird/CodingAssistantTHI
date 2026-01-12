@@ -349,15 +349,24 @@ const onMessage = (ev: MessageEvent) => {
         }
       }
     } else if (data.status === 'failed') {
+      // Pre-commit failed - show actionable error with helpful suggestions
+      const filePath = data.filePath || 'unknown file';
       messages.value.push({
         id: `precommit-failed-${Date.now()}`,
         role: 'system',
-        text: `🚫 Pre-commit check found issues.`,
+        text: `🚫 **Pre-commit blocked** - Critical issues found in \`${filePath}\`\n\n💡 **What to do:**\n1. **Fix manually** - Issues are listed below\n2. **Request suggestions** - Type: "suggest fixes for ${filePath}"\n3. **Override** (not recommended) - Run: \`git commit --no-verify\`\n4. **Disable pre-commit** - Toggle off in extension panel`,
         ts: Date.now()
       });
       if (data.issues && data.issues.length) {
         for (const issue of data.issues) {
-          messages.value.push({ id:`precommit-issue-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, role:'system', text:`⚠️ ${issue}`, ts:Date.now() });
+          // Parse issues that might contain ISSUE/LOCATION/FIX format
+          const issueText = typeof issue === 'string' ? issue : JSON.stringify(issue);
+          messages.value.push({ 
+            id:`precommit-issue-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, 
+            role:'assistant', 
+            text:`⚠️ ${issueText}`, 
+            ts:Date.now() 
+          });
         }
       }
       if (data.warnings && data.warnings.length) {
