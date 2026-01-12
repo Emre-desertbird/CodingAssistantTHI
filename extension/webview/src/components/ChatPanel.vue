@@ -606,11 +606,10 @@ function isLastAssistantMessage(msgId: string): boolean {
 <div v-if="m.role==='assistant'" class="row-inner assistant">
   <!-- Regular message bubble -->
   <div v-if="!m.fixItem" class="bubble assistant">
-    <!-- Thinking indicator - centered - click to cancel -->
+    <!-- Thinking indicator - compact inline -->
     <div v-if="m.isThinking" class="thinking-wrapper">
-      <div class="thinking-container">
-        <div class="spinner"></div>
-      </div>
+      <span class="thinking-text">Thinking</span>
+      <div class="thinking-spinner"></div>
     </div>
     <!-- Regular text -->
     <div v-else class="text" v-html="formatText(m)"></div>
@@ -852,30 +851,30 @@ function isLastAssistantMessage(msgId: string): boolean {
 }
 .composer-hint { color:var(--muted); font-size:11px; margin-left:4px; font-family:inherit; }
 
-/* Thinking wrapper - centered in bubble */
+/* Thinking wrapper - compact inline */
 .thinking-wrapper {
   display: flex;
-  justify-content: center;
   align-items: center;
-  width: 100%;
-  padding: 8px 0;
+  gap: 6px;
+  padding: 2px 0;
 }
 
-/* Thinking Indicator Animation - Subtle VS Code Style */
-.thinking-container {
-  padding: 4px 0;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
+.thinking-text {
+  font-size: 13px;
+  color: var(--vscode-editor-foreground);
+  font-weight: 500;
 }
-.spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.2);
+
+/* Small spinning circle */
+.thinking-spinner {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   border-top-color: var(--vscode-editor-foreground);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
