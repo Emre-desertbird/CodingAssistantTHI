@@ -74,6 +74,10 @@ for FILE in $STAGED_FILES; do
       echo "[HOOK] Skipping generated/binary file: $FILE" >&2
       continue
       ;;
+    *.css|*.scss|*.less|*.html|*.xml)
+      echo "[HOOK] Skipping markup/style file: $FILE" >&2
+      continue
+      ;;
     *node_modules/*|*venv/*|*.venv/*|*__pycache__/*|*dist/*|*build/*|*.git/*|*media/assets/*)
       echo "[HOOK] Skipping dependency/build file: $FILE" >&2
       continue
