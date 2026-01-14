@@ -59,8 +59,8 @@ thiCodingAssistant/
 
 **Resources**:
 - **Demo Repository**: [CAT-Dummy-Repository](https://github.com/gollrokh/CAT-Dummy-Repository.git) - Test environment for Code Summary, Suggestions, and Pre-commit features
+- **Admin Repository**: [TODO_REPO_NAME](https://github.com/TODO_REPO_URL) - @0304j: Replace with actual admin repo name, URL, and description
 - **Documentation**: See [extension/readme.md](extension/readme.md) for user-facing feature documentation
-- TODO: @Arnold add adminside repo link here
 
 ## 💻 Commands
 
