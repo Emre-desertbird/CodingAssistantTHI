@@ -374,6 +374,7 @@ def process_chat(body: dict, logger) -> tuple[dict, int]:
         else:
             ollama_result = call_ollama(messages_for_llm, model)
             if ollama_result["success"]:
+                report_usage_to_model_manager(model)
                 return {
                     "response": ollama_result["response"],
                     "source": "ollama",
@@ -497,6 +498,7 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
     ollama_result = call_ollama(messages, selected_model)
     
     if ollama_result["success"]:
+        report_usage_to_model_manager(selected_model)
         content = ollama_result["response"].strip()
         # Check for explicit markers - if neither is present, assume OK (LLM might have given generic response)
         if "Review OK" in content or "REVIEW_OK" in content.upper():
