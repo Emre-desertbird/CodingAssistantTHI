@@ -345,27 +345,28 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
     system_prompt = (
         "You are a critical Code Review Bot for pre-commit validation. Your ONLY job is to catch code that will IMMEDIATELY BREAK on execution or create SEVERE security risks.\n\n"
         "BLOCK COMMIT ONLY for these CRITICAL issues:\n"
-        "1. SYNTAX ERRORS: Code that will not parse/compile (missing brackets, invalid syntax)\n"
-        "2. HARDCODED SECRETS: Plain-text passwords, API keys, tokens in code (NOT in config files or env files)\n"
-        "3. CODE INJECTION: eval()/exec() with user input, SQL injection via string concatenation\n"
-        "4. INFINITE LOOPS: while True with no break/return, for loop with no exit condition\n"
-        "5. GUARANTEED CRASHES: Dereferencing None/null, division by zero, missing critical returns\n\n"
+        "1. SYNTAX ERRORS: Code that will not parse/compile (missing brackets, unclosed strings, invalid syntax)\n"
+        "2. HARDCODED SECRETS: Plain-text passwords, API keys, tokens in code (NOT references to env vars like os.getenv('KEY'))\n"
+        "3. CODE INJECTION: eval()/exec() with user input, SQL injection via string concatenation with user data\n"
+        "4. INFINITE LOOPS: while True with no break/return, recursion with no base case\n"
+        "5. GUARANTEED CRASHES: Dereferencing None/null without checks, division by zero, accessing undefined variables\n\n"
         "IGNORE and ALLOW commit for:\n"
-        "- Environment variables or config file references (GROQ_API_KEY in .env is OK)\n"
-        "- HTTP endpoints (security team handles this)\n"
-        "- Missing error handling, try/catch blocks\n"
-        "- Performance, memory usage, optimization\n"
-        "- Code style, naming, comments, documentation\n"
-        "- Type hints, validation, edge cases\n"
-        "- Potential bugs that might occur under specific conditions\n"
-        "- Warnings about 'should' or 'could' - only flag issues that WILL break\n\n"
-        "Response format for issues:\n"
-        "For EACH issue, provide:\n"
-        "ISSUE: [Brief description]\n"
-        "LOCATION: [Line/section where found]\n"
-        "FIX: [Specific fix or corrected code]\n\n"
-        "If NO critical issues: Respond EXACTLY with 'Review OK' (nothing else)\n"
-        "Be conservative: when in doubt, allow the commit."
+        "- Style files (CSS, HTML, markup) - these are NOT executable code\n"
+        "- Config references (GROQ_API_KEY=os.getenv(...) is OK)\n"
+        "- Missing error handling or type hints\n"
+        "- Performance or optimization suggestions\n"
+        "- Code quality, naming, documentation\n"
+        "- Potential bugs that require specific conditions\n"
+        "- Any 'could', 'should', 'might' warnings\n\n"
+        "RESPONSE FORMAT - YOU MUST FOLLOW THIS EXACTLY:\n"
+        "If code is safe to commit: Reply with ONLY these exact words: 'Review OK'\n"
+        "If critical issues found: Reply with:\n"
+        "CRITICAL_ISSUE\n"
+        "ISSUE: [one-line description]\n"
+        "LOCATION: [line number or section]\n"
+        "FIX: [concrete fix, including code if applicable]\n\n"
+        "Use 'CRITICAL_ISSUE' marker for each separate issue.\n"
+        "Be VERY conservative: when in doubt, respond 'Review OK'."
     )
     
     user_prompt = f"Please review the code from file '{file_path}'. Specific instructions: {review_instructions or 'None'}\n\n```\n{code_content}\n```"
@@ -380,20 +381,31 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
     
     if ollama_result["success"]:
         content = ollama_result["response"].strip()
-        if "Review OK" in content:
+        # Check for explicit markers - if neither is present, assume OK (LLM might have given generic response)
+        if "Review OK" in content or "REVIEW_OK" in content.upper():
             return {
                 "status": "OK", 
                 "source": "ollama", 
                 "model": DEFAULT_OLLAMA_MODEL,
                 "llm_info": "Reviewed using Ollama cluster"
             }, 200
-        else:
+        elif "CRITICAL_ISSUE" in content.upper():
+            # Parse structured issues
+            issues = [line for line in content.split('\n') if line.strip()]
             return {
                 "status": "FAILED", 
-                "issues": content.split('\n'), 
+                "issues": issues, 
                 "source": "ollama",
                 "model": DEFAULT_OLLAMA_MODEL,
                 "llm_info": "Reviewed using Ollama cluster"
+            }, 200
+        else:
+            # Ambiguous response - allow commit (conservative approach)
+            return {
+                "status": "OK", 
+                "source": "ollama", 
+                "model": DEFAULT_OLLAMA_MODEL,
+                "llm_info": "Reviewed using Ollama cluster (no critical issues detected)"
             }, 200
     
     # --- Fallback to Groq (Cloud API) ---
@@ -408,14 +420,16 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
 
     content = groq_result["response"].strip()
     
-    if "Review OK" in content:
+    # Check for explicit markers
+    if "Review OK" in content or "REVIEW_OK" in content.upper():
         return {
             "status": "OK", 
             "source": "groq", 
             "model": DEFAULT_FALLBACK_MODEL,
             "llm_info": f"Reviewed using Groq (Ollama cluster unavailable: {ollama_result['error']})"
         }, 200
-    else:
+    elif "CRITICAL_ISSUE" in content.upper():
+        issues = [line for line in content.split('\n') if line.strip()]
         return {
             "status": "FAILED", 
             "issues": content.split('\n'), 
@@ -446,18 +460,21 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
         "1. Exact line number from the numbered code\n"
         "2. Issue type (SECURITY, LOGIC_ERROR, or DANGEROUS_PRACTICE)\n"
         "3. Brief explanation (1 sentence max)\n"
-        "4. Complete replacement line WITH EXACT ORIGINAL INDENTATION\n\n"
-        "CRITICAL INDENTATION RULES:\n"
+        "4. Complete replacement line WITH EXACT ORIGINAL INDENTATION and VALID SYNTAX\n\n"
+        "CRITICAL RULES FOR FIXES:\n"
         "- Look at the numbered code and COUNT the exact spaces/tabs at the start of the line\n"
         "- Your FIX must start with THE EXACT SAME number of spaces/tabs\n"
         "- Example: Original line '14:     return result' has 4 spaces, so fix MUST be '    return corrected_result'\n"
         "- DO NOT add or remove any leading whitespace from the original line\n"
-        "- The fix is a direct line replacement - it must match the original indentation perfectly\n\n"
+        "- The fix is a direct line replacement - it must match the original indentation perfectly\n"
+        "- VERIFY your fix has valid syntax for the language (Python, JS, etc.)\n"
+        "- Do NOT introduce syntax errors (missing colons, brackets, quotes, etc.)\n"
+        "- Test your fix mentally: would it parse correctly?\n\n"
         "Format each fix EXACTLY as:\n"
         "LINE: <number>\n"
         "TYPE: <SECURITY|LOGIC_ERROR|DANGEROUS_PRACTICE>\n"
         "WHY: <one sentence explanation>\n"
-        "FIX: <complete line with exact indentation>\n\n"
+        "FIX: <complete line with exact indentation and valid syntax>\n\n"
         "IMPORTANT: After 'FIX:' put a space and then the COMPLETE line including leading spaces.\n"
         "Example: 'FIX:     return result' (note the 4 spaces after the colon and space)\n\n"
         "If no critical issues are found, respond with: 'REVIEW_OK'."
@@ -589,17 +606,61 @@ def parse_fixes_from_response(response: str, original_lines: List[str]) -> List[
                 # If LLM provided correct indentation, use it; otherwise add original indentation
                 if fix_indent_len == original_indent_len:
                     # LLM got it right
-                    fix['fix'] = fix_code
+                    final_fix = fix_code
                 elif fix_indent_len == 0 and original_indent_len > 0:
                     # LLM forgot indentation, add original
-                    fix['fix'] = original_indent + fix_stripped
+                    final_fix = original_indent + fix_stripped
                 else:
                     # LLM provided wrong indentation, replace with original
-                    fix['fix'] = original_indent + fix_stripped
+                    final_fix = original_indent + fix_stripped
                 
+                # Basic syntax validation for Python
+                if not validate_fix_syntax(final_fix.strip()):
+                    # Skip this fix if it has obvious syntax errors
+                    continue
+                
+                fix['fix'] = final_fix
                 fixes.append(fix)
     
     return fixes
+
+def validate_fix_syntax(code_line: str) -> bool:
+    """Basic syntax validation to catch obvious errors in fixes.
+    
+    Returns True if the line appears syntactically valid, False otherwise.
+    """
+    if not code_line:
+        return False
+    
+    # Check for common syntax errors
+    # Unmatched brackets/parens/braces
+    if code_line.count('(') != code_line.count(')'):
+        return False
+    if code_line.count('[') != code_line.count(']'):
+        return False
+    if code_line.count('{') != code_line.count('}'):
+        return False
+    
+    # Check for unmatched quotes (basic check)
+    single_quotes = code_line.count("'") - code_line.count("\\\\'")
+    double_quotes = code_line.count('"') - code_line.count('\\\\"')
+    if single_quotes % 2 != 0 or double_quotes % 2 != 0:
+        return False
+    
+    # Python-specific: statements that should end with colon
+    stripped = code_line.strip()
+    colon_keywords = ['if ', 'elif ', 'else:', 'for ', 'while ', 'def ', 'class ', 'try:', 'except', 'finally:', 'with ']
+    for keyword in colon_keywords:
+        if stripped.startswith(keyword):
+            # Should end with colon (unless it's a one-liner or already has colon mid-statement)
+            if not ':' in stripped:
+                return False
+    
+    # Check for common incomplete statements
+    if stripped.endswith('=') or stripped.endswith(','):
+        return False
+    
+    return True
 
 def report_usage_to_model_manager(model_name: str, source: str = "ollama"):
     """
