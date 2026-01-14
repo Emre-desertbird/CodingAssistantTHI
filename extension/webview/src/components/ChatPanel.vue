@@ -714,7 +714,14 @@ function isLastAssistantMessage(msgId: string): boolean {
             <button class="mode-switch" :class="{active: selectedMode==='code-summary'}" @click="setMode('code-summary')" title="Code Summary: Summarize selected code">Code Summary</button>
           </div>
           <!-- Send/Cancel button -->
-          <button v-if="!thinking" class="send-btn" @click="sendChat" :disabled="!messageText.trim()" aria-label="Send message" title="Send">
+          <button
+            v-if="!thinking"
+            class="send-btn"
+            @click="sendChat"
+            :disabled="selectedMode === 'chat' && !messageText.trim()"
+            aria-label="Send message"
+            title="Send"
+          >
             <svg width="16" height="16" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block; margin-left:2px;">
               <path d="M3.5 18.5L18.5 11L3.5 3.5V9.5L14.5 11L3.5 12.5V18.5Z" fill="none" stroke="var(--vscode-icon-foreground, var(--vscode-editor-foreground))" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
