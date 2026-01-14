@@ -36,6 +36,9 @@ yarn-debug.log*
 *.env
 .env.*.local
 
+# Pre-commit config
+.pre-commit-config.yaml
+
 # TypeScript build info
 *.tsbuildinfo
 
