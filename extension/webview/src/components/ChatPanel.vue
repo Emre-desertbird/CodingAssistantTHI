@@ -24,6 +24,7 @@ interface ChatMessage {
 
 interface ModelInfo {
   name: string;
+  displayName?: string;
   size?: number;
   parameter_size?: string;
   family?: string;
@@ -37,7 +38,7 @@ const selectedMode = ref('chat');
 
 // Model selection
 const models = ref<ModelInfo[]>([]);
-const selectedModel = ref<string>('');
+const selectedModel = ref<string>('auto');
 const modelsLoading = ref(true);
 const modelsSource = ref<string>('');
 const preCommitEnabled = ref(true);
@@ -283,12 +284,6 @@ function setMode(mode: string) {
   } else {
     selectedMode.value = mode;
   }
-  vscode?.postMessage({
-    type: 'mode-action',
-    action: 'switch-mode',
-    mode: selectedMode.value,
-    payload: { timestamp: Date.now() },
-  });
 }
 function applySuggestion(id: string) {
   vscode?.postMessage({
@@ -338,12 +333,8 @@ const onMessage = (ev: MessageEvent) => {
     models.value = data.models || [];
     modelsSource.value = data.source || 'unknown';
     modelsLoading.value = false;
-    // Set default model if available
-    if (data.default && !selectedModel.value) {
-      selectedModel.value = data.default;
-    } else if (models.value.length > 0 && !selectedModel.value) {
-      selectedModel.value = models.value[0].name;
-    }
+    // Always default to 'auto' on startup
+    selectedModel.value = 'auto';
     if (data.warning) {
       messages.value.push({
         id: `w-${Date.now()}`,
@@ -692,7 +683,7 @@ function isLastAssistantMessage(msgId: string): boolean {
           <option value="" disabled>{{ modelsLoading ? 'Loading models...' : 'Select a model' }}</option>
           <option v-if="models.length > 0" value="auto" class="auto-option">Auto (select best for feature)</option>
           <option v-for="m in models" :key="m.name" :value="m.name">
-            {{ m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
+            {{ m.displayName || m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
           </option>
         </select>
         <button @click="refreshModels" class="refresh-btn" :disabled="modelsLoading" title="Refresh models">↻</button>

@@ -4,6 +4,7 @@
 .github/**
 .vscodeignore
 .gitignore
+../**
 **/*.map
 **/*.tsbuildinfo
 

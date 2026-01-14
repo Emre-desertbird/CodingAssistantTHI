@@ -43,6 +43,22 @@ def load_model_config() -> Dict:
 
 MODEL_CONFIG = load_model_config()
 
+# Friendly display names for models
+FRIENDLY_MODEL_NAMES = {
+    "qwen2.5-coder:7b": "Qwen Coder 7B",
+    "qwen2.5-coder:14b": "Qwen Coder 14B",
+    "qwen/qwen3-32b": "Qwen 3",
+    "codellama:7b-instruct": "Code Llama 7B",
+    "mistral:7b": "Mistral 7B",
+    "deepseek-coder:6.7b": "Deepseek Coder 7B",
+    "llama-3.1-8b-instant": "Llama 3.1",
+    "llama-3.2-90b-vision-preview": "Llama 3.2 Vision",
+}
+
+def get_friendly_model_name(technical_name: str) -> str:
+    """Get user-friendly display name for a model."""
+    return FRIENDLY_MODEL_NAMES.get(technical_name, technical_name)
+
 def get_available_models() -> Dict[str, list]:
     """Fetch currently available models from Ollama."""
     try:
@@ -806,8 +822,10 @@ def get_models_list() -> tuple[dict, int]:
             models_data = response.json().get("models", [])
             models = []
             for m in models_data:
+                model_name = m.get("name")
                 models.append({
-                    "name": m.get("name"),
+                    "name": model_name,
+                    "displayName": get_friendly_model_name(model_name),
                     "size": m.get("size"),
                     "parameter_size": m.get("details", {}).get("parameter_size"),
                     "family": m.get("details", {}).get("family")
@@ -821,7 +839,13 @@ def get_models_list() -> tuple[dict, int]:
             # Fallback: return Groq as only option
             return {
                 "source": "groq",
-                "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "qwen"}],
+                "models": [{
+                    "name": DEFAULT_FALLBACK_MODEL,
+                    "displayName": get_friendly_model_name(DEFAULT_FALLBACK_MODEL),
+                    "size": None,
+                    "parameter_size": None,
+                    "family": "qwen"
+                }],
                 "default": DEFAULT_FALLBACK_MODEL,
                 "warning": "Using Qwen via Groq API (local Ollama unavailable)"
             }, 200
@@ -829,7 +853,13 @@ def get_models_list() -> tuple[dict, int]:
         # Fallback: return Groq as only option
         return {
             "source": "groq",
-            "models": [{"name": DEFAULT_FALLBACK_MODEL, "size": None, "parameter_size": None, "family": "qwen"}],
+            "models": [{
+                "name": DEFAULT_FALLBACK_MODEL,
+                "displayName": get_friendly_model_name(DEFAULT_FALLBACK_MODEL),
+                "size": None,
+                "parameter_size": None,
+                "family": "qwen"
+            }],
             "default": DEFAULT_FALLBACK_MODEL,
             "warning": "Using Qwen via Groq API (local Ollama unavailable)"
         }, 200
