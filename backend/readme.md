@@ -1,22 +1,35 @@
 # Backend Structure
 
-## Core Components
+## API Endpoints
 
-- **`app.py`** - Main Flask server with API endpoints
-  - `/chat` - Chat with AI (Ollama or Groq)
-  - `/code-review` - Code review endpoint for pre-commit hooks
-  - `/health` - Health check
+### Core Endpoints (`controller.py`)
+- `POST /chat` - Chat completion with model auto-selection
+- `POST /code-review` - Pre-commit hook validation (critical issues only)
+- `POST /review-selection` - Manual file review with structured fixes
+- `GET /models` - List available models from Ollama
+- `GET /ollama/status` - Backend health and model availability
+- `GET /health` - Kubernetes health probe
+- `GET /get-hook-script` - Generate pre-commit hook script
 
-- **`hooks.py`** - Blueprint that generates the pre-commit hook script
-  - `GET /get-hook-script` - Returns POSIX shell script with backend URL embedded
+## Service Layer (`service.py`)
 
-- **`chat_history.py`** - Utilities for session history formatting
+### Main Functions
+- **`process_chat()`** - Handles chat requests with session history context
+- **`process_code_review()`** - Pre-commit validation (syntax, security, logic errors)
+- **`process_review_selection()`** - Manual file review with line-by-line fixes
+- **`select_best_model()`** - Automatic model selection based on feature type and availability
+- **`model_matches_priority()`** - Flexible model name matching (handles version tags and name variations)
 
-- **`check_api_key.py`** - API key setup helper (prompts for key if missing)
+### LLM Backends
+- **Primary**: Ollama cluster (server deployment)
+- **Fallback**: Groq API (when Ollama unavailable)
 
-## Configuration
+Both backends use `call_ollama()` and `call_groq()` functions with consistent interfaces.
 
-- `password.env` - Your API keys (gitignored)
+## Configuration Files
+
+- `password.env` - API keys (gitignored, required for Groq fallback)
+- `models.json` - Model priority rankings for auto-selection by feature type
 - `requirements.txt` - Python dependencies
 
 ## Deployment

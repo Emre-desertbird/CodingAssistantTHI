@@ -96,12 +96,38 @@ The startup scripts automatically load `config.env` if it exists.
 | Extension not loading | `npm run extension:compile` |
 | Port conflict | Copy `config.env.template` to `config.env` and set `PORT=8080` |
 
-## 📖 Usage
+## Architecture
 
-1. **Chat**: Open sidebar, chat with AI
-2. **Code summary**: toggle this feature, select code to be reviewed, send to confirm
-3. **Code improvement suggestions**: toggle this feature, select code to be improved, send to confirm
-4. **Pre-commit check**: Click "Enable" in extension → commits auto-reviewed (enabled by default, can be disabled)
+### Backend (`backend/`)
+- **Flask API** with multiple LLM backends (Ollama cluster primary, Groq fallback)
+- **Model auto-selection** system using configurable priorities (`models.json`)
+- **Pre-commit hook** generation and management
+- **Code review** with syntax validation and structured fix suggestions
+
+### Extension (`extension/`)
+- **Vue 3 webview** for UI (ChatPanel.vue)
+- **TypeScript extension host** for VS Code integration
+- **Message bus** for extension-webview communication
+- **Git hook** management with version tracking
+
+### Backend Fallback for Testing
+The extension attempts connection in this order:
+1. Server backend (production, requires VPN)
+2. Local backend (development only, runs on `localhost:3000`)
+
+Local backend is only accessible when the server backend is unreachable. This allows developers to test changes locally without affecting the production backend.
+
+## Features for Development
+
+**For end-user features, see [extension/readme.md](extension/readme.md)**
+
+- Chat completion with context handling
+- Code suggestions and summaries for selected code
+- Manual file review with actionable fixes
+- Pre-commit validation for critical issues
+- Auto model selection based on feature type
+- Response regeneration
+- Model management and refresh
 
 ## License
 

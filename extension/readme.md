@@ -2,25 +2,26 @@
 
 AI-powered coding assistant for THI projects — chat with your backend models, get code suggestions, and generate clear summaries directly inside VS Code.
 
-## What it does
+## Features
 
-THI Coding Assistant adds a dedicated **CAT** view in the Activity Bar. From there you can:
+THI Coding Assistant provides AI-powered development tools directly in VS Code:
 
-- **Chat** with an AI backend in a side panel
-- **Get Suggestions** for selected code (improvements, refactors, best practices)
-- **Generate Code Summary** for selected code (high-level explanation + key logic)
-- **Manual Review** of the active file (actionable feedback / potential fixes)
-- **Pre-commit Hook Toggle** (enable/disable a managed hook from the extension)
-- **Backend Auto-Discovery** (prefers server backend, falls back to local)
-
+### Primary Features
+- **AI Chat** - Conversational coding assistant for questions and guidance
+- **Code Suggestions** - Get improvement recommendations for selected code
+- **Code Summary** - Generate explanations of complex code blocks
+- **Manual Code Review** - Analyze files for critical issues with actionable fixes
+- **Pre-commit Hook** - Automatic validation before commits (toggle on/off)
+- **Smart Model Selection** - Auto mode selects optimal models per feature type
+- **Response Regeneration** - Request alternative responses
 
 ## Quick Start
 
-1. Install the extension.
-2. Open the **CAT** icon in the Activity Bar.
-3. Make sure the serverside backend is reachable (usually VPN connection is required).
+1. Install the extension
+2. Open the **CAT** icon in the Activity Bar
+3. Ensure VPN connection to THI infrastructure (required for backend access)
 
-> The extension UI may still load if the serverside backend is not reachable, but actions requiring model calls will fail.
+> Note: The extension UI loads regardless of backend availability, but AI features require backend connection.
 
 ### Code Improvement Suggestions
 Select any code snippet to receive AI-powered improvement suggestions, optimization tips, and best practice recommendations.
@@ -52,7 +53,13 @@ Automatic code review before every commit. The extension integrates with git to 
 
 **Manual Review**: Open a file you want to review, click "Review Current File", and see inline suggestions.
 
-**Pre-commit Review**: Enable in VS Code settings under "THI Coding Assistant" to automatically review code before commits.
+**Manual Review**: Click the "Review Code" button to analyze the currently open file for critical issues (security vulnerabilities, logic errors, potential crashes). Receive structured fixes with line numbers and replacement code.
+
+**Pre-commit Hook**: Toggle the pre-commit switch in the extension panel to enable or disable automatic code review before Git commits. When enabled, commits are validated for critical issues before being allowed.
+
+**Model Selection**: Choose "Auto" from the model dropdown to enable intelligent model selection (chat uses general reasoning models, code features use specialized coding models). Manual model selection is also available.
+
+**Response Regeneration**: Use the regenerate button to request an alternative AI response if the initial result is unsatisfactory.
 
 ## Requirements
 
