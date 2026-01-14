@@ -17,6 +17,7 @@ def get_hook_script():
     # Use regular string to avoid f-string escaping nightmares with shell commands
     script = """#!/bin/sh
 # thiCodingAssistant managed pre-commit hook
+# HOOK_VERSION=1.0.2
 # Configuration (filled at runtime by backend)
 SERVER_BACKEND="PLACEHOLDER_SERVER_BACKEND"
 LOCAL_BACKEND="PLACEHOLDER_LOCAL_BACKEND"
@@ -99,7 +100,7 @@ for FILE in $STAGED_FILES; do
   CONTENT_SIZE=$(printf '%s' "$CONTENT" | wc -c)
   if [ "$CONTENT_SIZE" -gt 102400 ]; then
     echo "[HOOK] Skipping large file (${CONTENT_SIZE} bytes): $FILE" >&2
-    echo "{\"event\":\"file_skipped\",\"file\":\"$FILE\",\"reason\":\"File too large (${CONTENT_SIZE} bytes)\"}" > "$STATUS_FILE"
+    echo '{"event":"file_skipped","file":"'"$FILE"'","reason":"File too large ('"$CONTENT_SIZE"' bytes)"}' > "$STATUS_FILE"
     continue
   fi
   

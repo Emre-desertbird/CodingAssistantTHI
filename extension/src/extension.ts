@@ -2,6 +2,10 @@ import * as vscode from 'vscode';
 import { AssistantViewProvider, resetSessionHistory, setAssistantWebview } from './view';
 import { togglePreCommitHook, disablePrecommitOnDeactivate } from './bus';
 import { SERVER_BACKEND, LOCAL_BACKEND } from './config';
+import * as fs from 'fs';
+import * as path from 'path';
+
+const CURRENT_HOOK_VERSION = '1.0.2';
 
 export async function activate(context: vscode.ExtensionContext) {
   // Status bar indicator for backend health
@@ -61,6 +65,8 @@ export async function activate(context: vscode.ExtensionContext) {
   
   try {
     await togglePreCommitHook(desired, context, context.extensionPath);
+    // Check and auto-update hook if needed
+    await checkAndUpdateHookVersion(context, context.extensionPath);
     await pingBackendsThenSetStatus(setHealthy);
   } catch (err) {
     setHealthy(false, 'Backend initialization failed - extension working in offline mode');
@@ -138,5 +144,42 @@ async function ping(url: string, timeoutMs = 1500): Promise<boolean> {
     return resp.ok;
   } catch {
     return false;
+  }
+}
+
+async function checkAndUpdateHookVersion(context: vscode.ExtensionContext, extensionPath: string): Promise<void> {
+  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspaceRoot) return;
+
+  const hookPath = path.join(workspaceRoot, '.git', 'hooks', 'pre-commit');
+  
+  // Check if hook exists
+  if (!fs.existsSync(hookPath)) return;
+
+  try {
+    const hookContent = fs.readFileSync(hookPath, 'utf8');
+    
+    // Check if it's our managed hook
+    if (!hookContent.includes('thiCodingAssistant managed pre-commit hook')) {
+      return; // Not our hook, don't touch it
+    }
+
+    // Extract version from hook
+    const versionMatch = hookContent.match(/# HOOK_VERSION=(\S+)/);
+    const installedVersion = versionMatch ? versionMatch[1] : '1.0.0';
+
+    // Compare versions
+    if (installedVersion !== CURRENT_HOOK_VERSION) {
+      console.log(`[CAT] Hook outdated (${installedVersion} → ${CURRENT_HOOK_VERSION}), auto-updating...`);
+      
+      // Reinstall hook by calling togglePreCommitHook with force
+      const isEnabled = await getGitConfigPrecommitState();
+      if (isEnabled) {
+        await togglePreCommitHook(true, context, extensionPath);
+        console.log('[CAT] Hook updated successfully');
+      }
+    }
+  } catch (err) {
+    console.error('[CAT] Failed to check/update hook version:', err);
   }
 }
