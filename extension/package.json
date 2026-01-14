@@ -10,9 +10,10 @@
   },
   "main": "./dist/extension.js",
   "categories": [
-    "AI",
-    "Chat",
-    "Programming Languages"
+    "Machine Learning",
+    "Programming Languages",
+    "Linters",
+    "Other"
   ],
   "keywords": [
     "CAT",
@@ -32,7 +33,7 @@
     "type": "git",
     "url": "https://github.com/Balahari15/thiCodingAssistant.git"
   },
-  "homepage": "https://github.com/Balahari15/thiCodingAssistant/blob/base-working-branch/extension",
+  "homepage": "https://github.com/Balahari15/thiCodingAssistant",
   "bugs": {
     "url": "https://github.com/Balahari15/thiCodingAssistant/issues"
   },
@@ -65,7 +66,7 @@
     "watch": "concurrently \"npm:watch-ext\" \"npm:watch-web\"",
     "watch-ext": "tsc -p . -w",
     "watch-web": "cd webview && npm run dev",
-    "package": "vsce package --no-dependencies --githubBranch publication-branch"
+    "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^22.19.5",
