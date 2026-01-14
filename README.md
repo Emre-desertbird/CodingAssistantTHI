@@ -2,6 +2,14 @@
 
 AI-powered coding assistant for Visual Studio Code that helps you write better code through intelligent chat, code review, and automated suggestions.
 
+## Contributors
+
+- Yunus Emre Cölkusu (@emre-desertbird)
+- Arnold Tchaha Wandji (@0304j)
+- Kaisheng Zheng (@Kaiisnottsleeped)
+- Mithunan Mehanathan (@thimithu)
+- Syedhgolrokh Banisadr (@gollrokh)
+
 ## 🚀 Quick Start
 
 **Full Stack**: `start-dev.bat` - Backend + Extension  
@@ -50,9 +58,9 @@ thiCodingAssistant/
 - `styles.css` - UI styling
 
 **Resources**:
-- `extension/resources/assistantIcon.svg` - Sidebar icon with currentColor support
-- `extension/resources/icon.png` - Extension marketplace icon
-- Dummy demo repository (for testing Code Summary / Suggestions / Pre-commit):https://github.com/gollrokh/CAT-Dummy-Repository.git
+- **Demo Repository**: [CAT-Dummy-Repository](https://github.com/gollrokh/CAT-Dummy-Repository.git) - Test environment for Code Summary, Suggestions, and Pre-commit features
+- **Documentation**: See [extension/readme.md](extension/readme.md) for user-facing feature documentation
+- TODO: @Arnold add adminside repo link here
 
 ## 💻 Commands
 
