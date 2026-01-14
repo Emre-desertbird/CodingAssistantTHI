@@ -1,0 +1,53 @@
+{
+  "model_priorities": {
+    "chat": [
+      "qwen3",
+      "llama3.2",
+      "qwen2.5",
+      "gemma",
+      "phi",
+      "hermes",
+      "orca",
+      "exaone"
+    ],
+    "code-review": [
+      "qwen2.5-coder",
+      "qwen-coder",
+      "deepseek-coder",
+      "codegemma",
+      "starcoder2",
+      "starcoder",
+      "granite",
+      "qwen2.5"
+    ],
+    "get-suggestions": [
+      "qwen2.5-coder",
+      "qwen-coder",
+      "deepseek-coder",
+      "codegemma",
+      "qwen2.5",
+      "starcoder2"
+    ],
+    "code-summary": [
+      "qwen2.5-coder",
+      "qwen-coder",
+      "starcoder2",
+      "codegemma",
+      "qwen2.5"
+    ]
+  },
+  "feature_info": {
+    "chat": {
+      "description": "Chat / General Reasoning"
+    },
+    "code-review": {
+      "description": "Code Understanding / Review"
+    },
+    "get-suggestions": {
+      "description": "Code Generation / Refactoring"
+    },
+    "code-summary": {
+      "description": "Code Understanding / Documentation"
+    }
+  }
+}

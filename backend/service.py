@@ -1,4 +1,4 @@
-import os, re, requests
+import os, re, requests, json
 import difflib
 from dotenv import load_dotenv
 from typing import Optional, Dict, List
@@ -29,6 +29,97 @@ MODEL_MANAGER_URL = os.getenv("MODEL_MANAGER_URL", "http://model-manager-service
 
 # Timeout for Ollama requests (seconds)
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "30"))
+
+# Load model priorities from JSON config
+def load_model_config() -> Dict:
+    """Load model priorities from models.json config file."""
+    try:
+        config_path = os.path.join(os.path.dirname(__file__), "models.json")
+        with open(config_path, 'r') as f:
+            return json.load(f)
+    except Exception as e:
+        # Fallback to empty config if file doesn't exist
+        return {"model_priorities": {"chat": [], "code-review": [], "get-suggestions": [], "code-summary": []}}
+
+MODEL_CONFIG = load_model_config()
+
+def get_available_models() -> Dict[str, list]:
+    """Fetch currently available models from Ollama."""
+    try:
+        response = requests.get(f"{OLLAMA_URL}/api/tags", timeout=OLLAMA_TIMEOUT)
+        if response.status_code == 200:
+            models_data = response.json().get("models", [])
+            return {m.get("name"): m for m in models_data}
+        return {}
+    except Exception:
+        return {}
+
+def model_matches_priority(available_model: str, priority_base: str) -> bool:
+    """Check if an available model matches a priority model (flexible matching).
+    
+    Flexible matching supports:
+    - Exact match: "qwen2.5-coder" matches "qwen2.5-coder:7b"
+    - Version-agnostic: "qwen2.5" matches "qwen2.5:3b" or "qwen2.5-coder:7b"
+    - Base name: "qwen" matches "qwen2.5", "qwen3", "qwen-coder"
+    """
+    # Exact match
+    if available_model == priority_base:
+        return True
+    
+    # Available model starts with priority (e.g., "qwen2.5-coder:7b" starts with "qwen2.5-coder")
+    if available_model.startswith(priority_base):
+        # Ensure it's a word boundary (not "qwen" matching "qwenabc")
+        next_char_idx = len(priority_base)
+        if next_char_idx >= len(available_model) or available_model[next_char_idx] in ':-':
+            return True
+    
+    # Priority base starts with available (reverse, e.g., "qwen2.5" matches "qwen2.5-coder:3b")
+    if priority_base.startswith(available_model):
+        next_char_idx = len(available_model)
+        if next_char_idx >= len(priority_base) or priority_base[next_char_idx] in ':-':
+            return True
+    
+    return False
+
+def select_best_model(feature: str = "chat", models_dict: Dict = None) -> str:
+    """Select the best available model for a feature based on priority ranking.
+    
+    Uses flexible matching to handle model name variations and versions.
+    
+    Args:
+        feature: Feature type (chat, code-review, get-suggestions, code-summary)
+        models_dict: Optional dict of available models from Ollama
+    
+    Returns:
+        Model name to use, or fallback to DEFAULT_OLLAMA_MODEL if none available
+    """
+    if models_dict is None:
+        models_dict = get_available_models()
+    
+    if not models_dict:
+        return DEFAULT_OLLAMA_MODEL
+    
+    # Get priority list for this feature from config
+    priority_list = MODEL_CONFIG.get("model_priorities", {}).get(feature, [])
+    
+    if not priority_list:
+        # Fallback for unknown features
+        if models_dict:
+            return list(models_dict.keys())[0]
+        return DEFAULT_OLLAMA_MODEL
+    
+    # Check each priority in order
+    for priority_base in priority_list:
+        for available_model in models_dict.keys():
+            if model_matches_priority(available_model, priority_base):
+                return available_model
+    
+    # If no prioritized model found, try any available model
+    if models_dict:
+        return list(models_dict.keys())[0]
+    
+    # Last resort fallback
+    return DEFAULT_OLLAMA_MODEL
 
 # --- LLM Helper Functions (Unchanged) ---
 
@@ -140,6 +231,12 @@ def process_chat(body: dict, logger) -> tuple[dict, int]:
     model = body.get("model") 
     mode = body.get("mode", "chat")
     force_groq = body.get("force_groq", False) 
+
+    # Auto-select best model if "auto" is specified
+    if model == "auto":
+        available_models = get_available_models()
+        model = select_best_model(mode, available_models)
+        logger.info(f"Auto-selected model '{model}' for mode '{mode}'")
 
     # Regeneration support (extension can send these fields)
     is_regenerate = bool(body.get("regenerate")) or (int(body.get("retryCount") or 0) > 0)
@@ -376,8 +473,12 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
         {"role": "user", "content": user_prompt}
     ]
 
+    # Auto-select best model for code review if available
+    available_models = get_available_models()
+    selected_model = select_best_model("code-review", available_models)
+
     # --- Try Ollama First (Server/Cluster Deployment) ---
-    ollama_result = call_ollama(messages, DEFAULT_OLLAMA_MODEL)
+    ollama_result = call_ollama(messages, selected_model)
     
     if ollama_result["success"]:
         content = ollama_result["response"].strip()
@@ -386,8 +487,8 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
             return {
                 "status": "OK", 
                 "source": "ollama", 
-                "model": DEFAULT_OLLAMA_MODEL,
-                "llm_info": "Reviewed using Ollama cluster"
+                "model": selected_model,
+                "llm_info": f"Reviewed using {selected_model} (auto-selected for code review)"
             }, 200
         elif "CRITICAL_ISSUE" in content.upper():
             # Parse structured issues
@@ -396,16 +497,16 @@ def process_code_review(body: dict, logger) -> tuple[dict, int]:
                 "status": "FAILED", 
                 "issues": issues, 
                 "source": "ollama",
-                "model": DEFAULT_OLLAMA_MODEL,
-                "llm_info": "Reviewed using Ollama cluster"
+                "model": selected_model,
+                "llm_info": f"Reviewed using {selected_model} (auto-selected for code review)"
             }, 200
         else:
             # Ambiguous response - allow commit (conservative approach)
             return {
                 "status": "OK", 
                 "source": "ollama", 
-                "model": DEFAULT_OLLAMA_MODEL,
-                "llm_info": "Reviewed using Ollama cluster (no critical issues detected)"
+                "model": selected_model,
+                "llm_info": f"Reviewed using {selected_model} (auto-selected for code review)"
             }, 200
     
     # --- Fallback to Groq (Cloud API) ---
@@ -491,17 +592,22 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
         {"role": "user", "content": user_prompt}
     ]
 
+    # Get available models and auto-select best one for code review
+    available_models = get_available_models()
+    selected_model = select_best_model("code-review", available_models)
+    
     # Try Ollama first (server deployment)
-    ollama_result = call_ollama(messages, DEFAULT_OLLAMA_MODEL)
+    ollama_result = call_ollama(messages, selected_model)
     
     if ollama_result["success"]:
-        report_usage_to_model_manager(DEFAULT_OLLAMA_MODEL)
+        report_usage_to_model_manager(selected_model)
         content = ollama_result["response"].strip()
         if "REVIEW_OK" in content:
             return {
                 "status": "OK",
                 "source": "ollama",
-                "model": DEFAULT_OLLAMA_MODEL
+                "model": selected_model,
+                "llm_info": f"Reviewed using {selected_model} (auto-selected for code review)"
             }, 200
         else:
             fixes = parse_fixes_from_response(content, lines)
@@ -509,7 +615,8 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
                 "status": "NEEDS_FIXES" if fixes else "OK",
                 "fixes": fixes,
                 "source": "ollama",
-                "model": DEFAULT_OLLAMA_MODEL
+                "model": selected_model,
+                "llm_info": f"Reviewed using {selected_model} (auto-selected for code review)"
             }, 200
     
     # Fallback to Groq
@@ -528,7 +635,8 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
         return {
             "status": "OK",
             "source": "groq",
-            "model": DEFAULT_FALLBACK_MODEL
+            "model": DEFAULT_FALLBACK_MODEL,
+            "llm_info": "Reviewed using Groq fallback (Ollama unavailable)"
         }, 200
     else:
         fixes = parse_fixes_from_response(content, lines)
@@ -536,7 +644,8 @@ def process_review_selection(body: dict, logger) -> tuple[dict, int]:
             "status": "NEEDS_FIXES" if fixes else "OK",
             "fixes": fixes,
             "source": "groq",
-            "model": DEFAULT_FALLBACK_MODEL
+            "model": DEFAULT_FALLBACK_MODEL,
+            "llm_info": "Reviewed using Groq fallback (Ollama unavailable)"
         }, 200
 
 def parse_fixes_from_response(response: str, original_lines: List[str]) -> List[Dict]:

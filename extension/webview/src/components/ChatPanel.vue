@@ -690,6 +690,7 @@ function isLastAssistantMessage(msgId: string): boolean {
       <div class="model-selector-row">
         <select v-model="selectedModel" :disabled="modelsLoading" class="model-dropdown">
           <option value="" disabled>{{ modelsLoading ? 'Loading models...' : 'Select a model' }}</option>
+          <option value="auto" class="auto-option">🤖 Auto (select best for feature)</option>
           <option v-for="m in models" :key="m.name" :value="m.name">
             {{ m.name }} {{ m.parameter_size ? `(${m.parameter_size})` : '' }}
           </option>
