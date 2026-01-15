@@ -46,11 +46,19 @@ thiCodingAssistant/
 
 ### Extension Structure
 
-**Core Components** (`extension/src/`):
+**Extension Core Components** (`extension/src/`):
 - `extension.ts` - Entry point, registers webview provider and commands
 - `bus.ts` - Message bus between extension and webview, pre-commit hook management
 - `view.ts` - Webview provider that loads the Vue UI, manages webview lifecycle
 - `config.ts` - Centralized backend URLs (server + local)
+
+**Backend Core Components** (`backend/`):
+- `app.py` - Flask entrypoint and server startup
+- `controller.py` - HTTP routes (code review, health, hook script)
+- `service.py` - Business logic: model selection, LLM calls, review processing
+- `models.json` - Model priority config for auto-selection
+- `hooks.py` - Generates managed pre-commit hook script
+- `chat_history.py` - Formats chat history for LLM context
 
 **Webview UI** (`extension/webview/src/`):
 - `ChatPanel.vue` - Main chat and mode selection UI (chat, suggestions, code-summary)
