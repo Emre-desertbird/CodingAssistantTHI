@@ -59,7 +59,7 @@ thiCodingAssistant/
 
 **Resources**:
 - **Demo Repository**: [CAT-Dummy-Repository](https://github.com/gollrokh/CAT-Dummy-Repository.git) - Test environment for Code Summary, Suggestions, and Pre-commit features
-- **Admin Repository**: [TODO_REPO_NAME](https://github.com/TODO_REPO_URL) - @0304j: Replace with actual admin repo name, URL, and description
+- **Admin Repository**: [TODO_REPO_NAME](https://github.com/0304j/Admin-thi-coding-assistant) - @0304j: Kubernetes setup, Model manager implementation, K8 Manifeste for model hosting and Model manager, description of the different endpoints and code logic
 - **Documentation**: See [extension/readme.md](extension/readme.md) for user-facing feature documentation
 
 ## 💻 Commands
