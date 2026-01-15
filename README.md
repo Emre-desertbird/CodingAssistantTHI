@@ -44,13 +44,7 @@ thiCodingAssistant/
 └── extension/          # VS Code extension
 ```
 
-### Extension Structure
-
-**Extension Core Components** (`extension/src/`):
-- `extension.ts` - Entry point, registers webview provider and commands
-- `bus.ts` - Message bus between extension and webview, pre-commit hook management
-- `view.ts` - Webview provider that loads the Vue UI, manages webview lifecycle
-- `config.ts` - Centralized backend URLs (server + local)
+### Backend Structure
 
 **Backend Core Components** (`backend/`):
 - `app.py` - Flask entrypoint and server startup
@@ -60,14 +54,24 @@ thiCodingAssistant/
 - `hooks.py` - Generates managed pre-commit hook script
 - `chat_history.py` - Formats chat history for LLM context
 
+### Extension Structure
+
+**Extension Host** (`extension/src/`):
+- `extension.ts` - Entry point, registers webview provider and commands
+- `bus.ts` - Message bus between extension and webview, pre-commit hook management
+- `view.ts` - Webview provider that loads the Vue UI, manages webview lifecycle
+- `config.ts` - Centralized backend URLs (server + local)
+
 **Webview UI** (`extension/webview/src/`):
 - `ChatPanel.vue` - Main chat and mode selection UI (chat, suggestions, code-summary)
-- `main.ts` - Webview entry point, renders ChatPanel
+- `PanelApp.vue` / `RightApp.vue` - Wrapper apps that render `ChatPanel` into each webview
+- `panel-main.ts` / `rightview-main.ts` - Bootstraps the two webviews and injects VS Code API
+- `main.ts` - Webview entry point for the single-view build, renders ChatPanel
 - `styles.css` - UI styling
 
 **Resources**:
 - **Demo Repository**: [CAT-Dummy-Repository](https://github.com/gollrokh/CAT-Dummy-Repository.git) - Test environment for Code Summary, Suggestions, and Pre-commit features
-- **Admin Repository**: [TODO_REPO_NAME](https://github.com/0304j/Admin-thi-coding-assistant) - @0304j: Kubernetes setup, Model manager implementation, K8 Manifeste for model hosting and Model manager, description of the different endpoints and code logic
+- **Admin Repository**: [Admin-thi-coding-assistant](https://github.com/0304j/Admin-thi-coding-assistant) - Kubernetes setup, model manager implementation, K8s manifests for model hosting/manager, endpoint descriptions and code logic
 - **Documentation**: See [extension/readme.md](extension/readme.md) for user-facing feature documentation
 
 ## 💻 Commands
